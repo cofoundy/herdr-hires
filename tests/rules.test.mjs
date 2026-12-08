@@ -145,3 +145,11 @@ test("while you were away: what woke it and where it left off, for a day", () =>
   assert.equal(R.awayOf(f, new Date("2026-12-06T09:00:00")), null);
   assert.equal(R.rosterView(f, {}, now).away.why, "ci pinged it");
 });
+
+test("the list knows who needs you, since when, and the next alarm (for its Priority order)", () => {
+  const v = R.rosterView({ name: "pm", state: "awake", needsYou: "approve the WhatsApp", wokeAt: "2026-12-08T10:00:00", alarms: [] });
+  assert.equal(v.needs, true);
+  assert.equal(v.since, "2026-12-08T10:00:00");
+  const s = R.rosterView({ name: "cfo", state: "asleep", sleptAt: "2026-12-08T09:00:00", alarms: [{ at: "2026-12-09T09:00:00", text: "x" }] });
+  assert.deepEqual([s.needs, s.since, s.nextAt], [false, "2026-12-08T09:00:00", "2026-12-09T09:00:00"]);
+});
