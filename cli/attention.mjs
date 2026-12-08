@@ -29,7 +29,7 @@ const NEEDS_EVERY_S = 10; // how often the daemon looks for turns that ended wit
 const FULL_EVERY_S = 60; // how often it also looks at terminals hc doesn't see as Claude (mute ones) and limit screens
 
 // A permission, a question or Claude's «Resume this conversation?» is open: never type over it.
-export const DIALOG = /Enter to select|Do you want to (?:proceed|make this edit|create|allow|run)|Esc to cancel|❯\s*1\.\s|Resume this conversation\?|Would you like to proceed/i;
+export const DIALOG = /Enter to select|Do you want to (?:proceed|make this edit|create|allow|run)|Esc to cancel|❯\s*1\.\s|Resume this conversation\?|Would you like to proceed|Enter to confirm/i;
 
 /** The attention settings in the store's config.json. */
 export function settings(c = store.config()) {

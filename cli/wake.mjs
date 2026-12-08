@@ -17,6 +17,7 @@ import * as DL from "./deliver.mjs";
 import * as A from "./actions.mjs";
 import { Oops } from "./oops.mjs";
 import * as ID from "./identity.mjs";
+import * as CP from "./copies.mjs";
 
 export const ABRIR_S = 180; // a woken Claude not ready after this long: its reason goes on `opening.problem` (the
 // message waiting that long is attention's "stuck", which tells the person: one owner for that notice)
@@ -159,6 +160,10 @@ export function openingStep(sys, name, now = new Date()) {
     } catch (e) {
       return stuckIf(sys, f, now, `couldn't open it again: ${e.message}`, true);
     }
+  }
+  if (look.state === "blocked") { // Claude Code asks to copy a session another account started: the person's consent, never typed
+    const r = sys.exec("hc", ["read", op.terminal, "--lines", "0"], { timeout: 4000 });
+    if (r.code === 0 && CP.ACCOUNT.test(r.stdout.slice(-4000))) return stuckIf(sys, f, now, CP.ACCOUNT_REASON, true);
   }
   return stuckIf(sys, f, now, `not ready after ${ABRIR_S} s (${look.state})`);
 }
