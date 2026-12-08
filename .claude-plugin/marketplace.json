@@ -3,7 +3,7 @@
   "owner": { "name": "Cofoundy", "url": "https://cofoundy.dev" },
   "metadata": {
     "description": "Named Claude Code agents that live in Herdr, sleep when they're done and wake up when someone calls their name.",
-    "version": "0.4.7",
+    "version": "0.4.8",
     "repository": "https://github.com/cofoundy/herdr-hires"
   },
   "plugins": [
