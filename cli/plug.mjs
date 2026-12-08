@@ -100,7 +100,7 @@ export const HIRE_KEYS = { idle_sleep: null, before_sleep: null, debounce: null,
 export const GLOBAL_KEYS = {
   place_cmd: null, sign: ["lang", "template", "wakes"], debounce_s: null, alarm_note: null, idle_sleep: null, before_sleep: null,
   attend: null, limit_reply: null, machine_prefixes: null, notify_title: null, stuck_remind_min: null, repair: null, face_cmd: null,
-  listens_file: null, after_write: null, machine: null, listen_days: null, wait_note: null,
+  listens_file: null, after_write: null, machine: null, listen_days: null, wait_note: null, faces: null,
 };
 
 /** "3" → 3, "true" → true, '{"lang":"es"}' → object, "" → delete, anything else → the string. */

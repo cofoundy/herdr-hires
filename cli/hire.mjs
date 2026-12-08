@@ -38,7 +38,7 @@ const HELP = `hire — Claude Code agents in Herdr with a name and a memory, asl
                                         a session becomes a hire, from outside it
                                         (a name lives in one session: --relevo --why W moves it on purpose)
   hire set <name> key=value…            a per-hire key (idle_sleep, before_sleep, debounce, group…); key= unsets
-  hire set --global key=value…          a config key (place_cmd, face_cmd, attend, sign, debounce_s…)
+  hire set --global key=value…          a config key (place_cmd, face_cmd, faces, attend, sign, debounce_s…)
   hire listen <name> --from WHO [--why W] [--until T] [--hours "L-V 09:00-18:00 America/Lima"] [--take] [--id ID] [--json]
                                         a message from WHO is for it (one hire per sender: --take moves it here)
   hire drop <name> --from WHO | --id ID [--json]   stop listening
