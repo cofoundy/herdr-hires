@@ -90,6 +90,21 @@ export function paint(db, { sys = H.realSys, ls, cubes, cfg = store.config(), lo
   if (!live || typeof live !== "object" || Array.isArray(live)) live = {};
   const before = JSON.stringify(live);
   const mine = new Set(db.liveKeys ?? []);
+  if (cfg.faces === false) { // `hire set --global faces=false`: a layer owns the spaces bar; the engine paints nothing
+    for (const k of mine) if (live[k] && ours(live[k].icon)) delete live[k];
+    if (JSON.stringify(live) !== before) store.writeAtomic(file, JSON.stringify(live, null, 2));
+    // the list and the card still show the face the layer paints for each hire's space (by id or by its name)
+    const names = new Map((H.appLs(sys)?.spaces ?? []).filter((s) => !s.machine).map((s) => [s.id, s.name]));
+    const layer = {};
+    for (const f of Object.values(db.hires)) {
+      const e = f.space ? live[f.space] ?? live[names.get(f.space)] : null;
+      if (e?.icon && !ours(e.icon)) layer[f.name] = e.icon;
+    }
+    if (mine.size || Object.keys(db.faces ?? {}).length || JSON.stringify(layer) !== JSON.stringify(db.layerFaces ?? {})) {
+      store.update((d) => { d.liveKeys = []; d.faces = {}; d.layerFaces = layer; });
+    }
+    return true;
+  }
   const lang = cfg.sign?.lang === "es" ? "es" : "en";
   const shown = db.faces ?? {};
   const view = {}; // space → {f, state}
