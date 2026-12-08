@@ -489,6 +489,20 @@ export function installedVersion() {
   } catch { return null; }
 }
 
+/** "0.4.10" vs "0.4.9": <0, 0 or >0 (numeric parts; a missing part is 0). */
+export function compareVersions(a, b) {
+  const pa = String(a ?? "").split(".").map((x) => parseInt(x, 10) || 0), pb = String(b ?? "").split(".").map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
+  return 0;
+}
+
+/** May this CLI run setup over what is installed? Never an older version over a newer one: a session opened before an
+ * update still has the old plugin loaded, and its SessionStart (a resume, /clear, a compaction) would put the old
+ * command and mods back (Mac, 8 Dec: 0.4.2 over 0.4.4). */
+export function mayInstall(inst, own = version()) {
+  return !inst?.version || compareVersions(own, inst.version) >= 0;
+}
+
 /** Is what setup puts in place still there? A reinstall or a cleanup can remove the mods or the command
  * while cli.json still names this version. */
 export function setupIntact() {
