@@ -78,8 +78,9 @@ export function wakeHire(sys, name, now = new Date()) {
       if (t) { H.killTerminal(sys, left); tab = place.tab; space = place.space; }
     }
   }
-  if (!t && !f.card && f.tab && H.tabName(sys, f.tab) != null) { // its tab is still there with no card (adopted asleep): in it
-    t = H.runInTab(sys, f, argv, { space: f.space, tab: f.tab });
+  if (!t && !f.card && f.tab && H.tabName(sys, f.tab) != null) { // its tab is still there with no card (adopted asleep): in it,
+    space = H.spaceOfTab(sys, f.tab, f.space) ?? f.space; // in the space that tab is in, never a stale one (Herdr would make it)
+    t = H.runInTab(sys, f, argv, { space, tab: f.tab });
     if (!t) throw new Oops(`hire: couldn't wake ${name} (Herdr didn't start the terminal)`);
   }
   if (!t) { // its tab is gone: a new tab in the space it lives in

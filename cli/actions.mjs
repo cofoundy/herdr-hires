@@ -72,6 +72,16 @@ export function faces(name) {
   return out;
 }
 
+/** The faces the list and the card show: the one another program (a layer) shows for its space in spacebar, so a
+ * hire looks the same in the sidebar, its list and its card; else the engine's own (faces). */
+export function shownFaces(name, db = store.load()) {
+  const own = faces(name);
+  const icon = db.layerFaces?.[name];
+  const rel = icon ? path.relative(store.appHome(), icon) : null;
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel) || !fs.existsSync(icon)) return own;
+  return { ...own, awakeRel: rel, asleepRel: rel, brightRel: rel, layer: true };
+}
+
 /** The room it sleeps in, for its card: drawn once per style, like its faces. */
 export function scenes(name, about = "") {
   const sc = scene(name, { about });
@@ -480,6 +490,20 @@ export function installedVersion() {
   try {
     return JSON.parse(fs.readFileSync(path.join(store.appHome(), "data", "hires", "cli.json"), "utf8"));
   } catch { return null; }
+}
+
+/** "0.4.10" vs "0.4.9": <0, 0 or >0 (numeric parts; a missing part is 0). */
+export function compareVersions(a, b) {
+  const pa = String(a ?? "").split(".").map((x) => parseInt(x, 10) || 0), pb = String(b ?? "").split(".").map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
+  return 0;
+}
+
+/** May this CLI run setup over what is installed? Never an older version over a newer one: a session opened before an
+ * update still has the old plugin loaded, and its SessionStart (a resume, /clear, a compaction) would put the old
+ * command and mods back (Mac, 8 Dec: 0.4.2 over 0.4.4). */
+export function mayInstall(inst, own = version()) {
+  return !inst?.version || compareVersions(own, inst.version) >= 0;
 }
 
 /** Is what setup puts in place still there? A reinstall or a cleanup can remove the mods or the command

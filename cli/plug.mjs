@@ -30,7 +30,10 @@ export function adoptSession(sys, { name, session, dir, terminal, group, about, 
   if (state !== "asleep" && (space || tab)) throw new Oops("hire: --space and --tab go with --state asleep (with --terminal they are read from Herdr)");
   // asleep: its despertador already closed it; it keeps its space and tab (no card: the first wake or repair gives one)
   const look = terminal ? RD.liveState(sys, terminal, session) : { state: "gone" };
-  const place = terminal && look.state !== "gone" ? H.placeOf(sys, terminal) ?? {} : { space: space ?? undefined, tab: tab ?? undefined };
+  // asleep with a tab: its space is the one that tab is in now (a layer's record of the space can be stale: comercial,
+  // 8 Dec, kept a space id from November and its wake made a second space for its tab)
+  const place = terminal && look.state !== "gone" ? H.placeOf(sys, terminal) ?? {}
+    : { space: (tab && H.spaceOfTab(sys, tab)) || (space ?? undefined), tab: tab ?? undefined };
   const awake = !["gone", "shell"].includes(look.state);
   const d = ID.decide(sys, store.load(), { name, session, terminal, relevo, why }); // one name, one session (identity.mjs)
   const { f, was } = store.update((db) => {
@@ -97,7 +100,7 @@ export const HIRE_KEYS = { idle_sleep: null, before_sleep: null, debounce: null,
 export const GLOBAL_KEYS = {
   place_cmd: null, sign: ["lang", "template", "wakes"], debounce_s: null, alarm_note: null, idle_sleep: null, before_sleep: null,
   attend: null, limit_reply: null, machine_prefixes: null, notify_title: null, stuck_remind_min: null, repair: null, face_cmd: null,
-  listens_file: null, after_write: null, machine: null, listen_days: null, wait_note: null,
+  listens_file: null, after_write: null, machine: null, listen_days: null, wait_note: null, faces: null,
   // jobs (hire job): a leader's job_allow/job_deny win over these
   job_allow: null, job_deny: null, job_env: null, job_guard: null, job_worktrees: null, job_blocked_s: null, max_workers: null,
   job_hours: null, job_holidays_file: null, job_notify: null,

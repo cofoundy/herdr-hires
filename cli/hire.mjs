@@ -39,7 +39,7 @@ const HELP = `hire — Claude Code agents in Herdr with a name and a memory, asl
                                         a session becomes a hire, from outside it
                                         (a name lives in one session: --relevo --why W moves it on purpose)
   hire set <name> key=value…            a per-hire key (idle_sleep, before_sleep, debounce, group…); key= unsets
-  hire set --global key=value…          a config key (place_cmd, face_cmd, attend, sign, debounce_s…)
+  hire set --global key=value…          a config key (place_cmd, face_cmd, faces, attend, sign, debounce_s…)
   hire listen <name> --from WHO [--why W] [--until T] [--hours "L-V 09:00-18:00 America/Lima"] [--take] [--id ID] [--json]
                                         a message from WHO is for it (one hire per sender: --take moves it here)
   hire drop <name> --from WHO | --id ID [--json]   stop listening
@@ -287,13 +287,13 @@ async function main(argv) {
       const f = store.load().hires[pos[0]];
       if (!f) { console.log(JSON.stringify({ missing: true, name: pos[0] })); return 0; }
       A.ensureDaemon();
-      const view = Sleep.withCardLines(R.cardView(f, { face: A.faces(f.name)[f.external && f.state !== "asleep" ? "awakeRel" : "asleepRel"], scene: A.scenes(f.name, f.about), waiting: store.waiting(f.name, { all: true }).length, webhook: webhookUrl(), jobs: J.cardLines(f.name) }), f.name);
+      const view = Sleep.withCardLines(R.cardView(f, { face: A.shownFaces(f.name)[f.external && f.state !== "asleep" ? "awakeRel" : "asleepRel"], scene: A.scenes(f.name, f.about), waiting: store.waiting(f.name, { all: true }).length, webhook: webhookUrl(), jobs: J.cardLines(f.name) }), f.name);
       console.log(JSON.stringify(f.external ? { ...view, ...X.cardExtra(f) } : view));
       return 0;
     }
     case "roster": { // read by the sidebar mod
       const db = store.load();
-      console.log(JSON.stringify({ hires: Object.values(db.hires).map((f) => ({ ...R.rosterView(f, { face: A.faces(f.name), waiting: store.waiting(f.name, { all: true }).length, jobs: J.summary(f.name, db) }), group: f.group ?? null })) }));
+      console.log(JSON.stringify({ hires: Object.values(db.hires).map((f) => ({ ...R.rosterView(f, { face: A.shownFaces(f.name, db), waiting: store.waiting(f.name, { all: true }).length, jobs: J.summary(f.name, db) }), group: f.group ?? null })) }));
       return 0;
     }
     case "sidebar": {
@@ -510,6 +510,7 @@ async function main(argv) {
       try {
         const inst = A.installedVersion();
         // a new version may draw new faces; a reinstall may have removed the mods or the command
+        if (!A.mayInstall(inst)) return 0; // an older copy (a session opened before the update): leave the newer one
         if (!inst || inst.version !== A.version() || inst.cli !== A.CLI || !A.setupIntact()) { A.setup(sys, { quiet: true }); A.paintLive(); }
         if (Object.keys(store.load().hires).length || attention.wanted()) A.ensureDaemon();
       } catch (e) { A.log(`hook: ${e.message}`); }
