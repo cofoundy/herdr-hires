@@ -30,7 +30,10 @@ export function adoptSession(sys, { name, session, dir, terminal, group, about, 
   if (state !== "asleep" && (space || tab)) throw new Oops("hire: --space and --tab go with --state asleep (with --terminal they are read from Herdr)");
   // asleep: its despertador already closed it; it keeps its space and tab (no card: the first wake or repair gives one)
   const look = terminal ? RD.liveState(sys, terminal, session) : { state: "gone" };
-  const place = terminal && look.state !== "gone" ? H.placeOf(sys, terminal) ?? {} : { space: space ?? undefined, tab: tab ?? undefined };
+  // asleep with a tab: its space is the one that tab is in now (a layer's record of the space can be stale: comercial,
+  // 8 Dec, kept a space id from November and its wake made a second space for its tab)
+  const place = terminal && look.state !== "gone" ? H.placeOf(sys, terminal) ?? {}
+    : { space: (tab && H.spaceOfTab(sys, tab)) || (space ?? undefined), tab: tab ?? undefined };
   const awake = !["gone", "shell"].includes(look.state);
   const d = ID.decide(sys, store.load(), { name, session, terminal, relevo, why }); // one name, one session (identity.mjs)
   const { f, was } = store.update((db) => {
