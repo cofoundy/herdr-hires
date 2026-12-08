@@ -165,8 +165,39 @@ export function openingStep(sys, name, now = new Date()) {
   if (look.state === "blocked") { // Claude Code asks to copy a session another account started: the person's consent, never typed
     const r = sys.exec("hc", ["read", op.terminal, "--lines", "0"], { timeout: 4000 });
     if (r.code === 0 && CP.ACCOUNT.test(r.stdout.slice(-4000))) return stuckIf(sys, f, now, CP.ACCOUNT_REASON, true);
+    const ask = r.code === 0 ? resumeScreen(r.stdout) : null;
+    if (ask && op.summary) return stuckIf(sys, f, now, RESUME_REASON, true);
+    if (ask) {
+      store.update((d) => { const x = d.hires[name]; if (x?.opening) x.opening = { ...x.opening, summary: now.toISOString() }; });
+      sys.exec("hc", ["keys", op.terminal, ask.option]);
+      sys.sleep(800);
+      const after = RD.readScreen(sys, op.terminal);
+      if (after != null && resumeScreen(after)?.cursor) sys.exec("hc", ["keys", op.terminal, "enter"]);
+      return [`${name}: Claude Code asked how to resume its long session; chose «Resume from summary»`];
+    }
   }
   return stuckIf(sys, f, now, `not ready after ${ABRIR_S} s (${look.state})`);
+}
+
+// Measured 2026-12-08 (tests/fixtures/resume-summary.txt): `claude --resume` of a long session asks «This session is
+// 2h 51m old and 357.4k tokens … ❯ 1. Resume from summary (instant, recommended) / 2. Resume full session as-is /
+// 3. Don't ask again · Enter to confirm». The wake opened it with nobody at the tab, so the wake answers, once:
+// Claude Code's own recommendation, the one that spends least of the person's usage. «Don't ask again» changes the
+// person's settings: never typed.
+const RESUME_ASK = /Resuming the full session uses a lot of your usage limits/g;
+const RESUME_SUMMARY = /^\s*(❯\s*)?(\d)\.\s+Resume from summary\b/m;
+export const RESUME_REASON = "Claude Code asks whether to resume its long session from a summary and my choice didn't take: choose one in its tab";
+
+/** The resume-from-summary question open at the bottom of a screen → {option, cursor}; null unless it is exactly that. */
+export function resumeScreen(text) {
+  const tail = String(text ?? "").slice(-3000);
+  let m = null;
+  for (const x of tail.matchAll(RESUME_ASK)) m = x;
+  if (!m) return null;
+  const menu = tail.slice(m.index);
+  const op = menu.match(RESUME_SUMMARY);
+  if (!op || !/Enter to confirm[^\n]*\s*$/.test(menu)) return null;
+  return { option: op[2], cursor: Boolean(op[1]) };
 }
 
 /** Past ABRIR_S (or at once with `now_`), why it isn't ready goes on `opening.problem` for `hire ls`; attention's
