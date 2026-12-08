@@ -204,3 +204,21 @@ test("toolkit#375 fila 24: hire wake --json says the terminal, for go and myturn
   const r = spawnSync(process.execPath, [cli, "wake", "nobody-here", "--json"], { encoding: "utf8", env: { ...process.env, HIRES_NO_DAEMON: "1" } });
   assert.notEqual(r.status, 0); // nobody by that name: an error, never a fake terminal
 });
+
+test("toolkit#375 fila 9: a message reaches a hire whose turn closed while background work keeps hc on `working`", () => {
+  const { h, f } = fresh("vet");
+  transcript(f.session, [said("Fixed the district."), { type: "system", subtype: "stop_hook_summary" }]);
+  h.claude(f.terminal, { status: { state: "working", app: "claude-code" }, turn: 9, records: [{ id: "old-sub" }] });
+  const r = A.tell(h.sys, "vet", "the client wrote", { from: "ana" });
+  assert.equal(r.did, "delivered", "pets, 8 Dec: day-old background agents held a client message");
+  assert.ok(h.sent.some(([t, text]) => t === f.terminal && /the client wrote/.test(text)));
+});
+
+test("toolkit#375 fila 9: a turn still open waits, background work or not", () => {
+  const { h, f } = fresh("busy");
+  transcript(f.session, [said("Working on it…", "tool_use")]);
+  h.claude(f.terminal, { status: { state: "working", app: "claude-code" }, turn: 3, records: [{ id: "sub" }] });
+  const r = A.tell(h.sys, "busy", "later", { from: "ana" });
+  assert.equal(r.did, "queued");
+  assert.ok(!h.sent.some(([t, text]) => t === f.terminal && /later/.test(text)));
+});

@@ -1,6 +1,6 @@
 {
   "name": "herdr-hires",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "description": "Named Claude Code agents that live in Herdr, sleep when they're done (no memory, no tokens) and wake up in their tab when someone calls their name, an alarm rings or a webhook arrives.",
   "author": { "name": "Cofoundy", "url": "https://cofoundy.dev" },
   "homepage": "https://github.com/cofoundy/herdr-hires",
