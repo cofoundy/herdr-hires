@@ -239,3 +239,19 @@ test("no space and no Herdr terminal → refused (it would be invisible); an emp
   assert.throws(() => J.create(h.sys, { leader: "boss", brief: empty }), /empty/);
   store.update((d) => { delete d.hires.ghost; });
 });
+
+test("one launcher per job: a job someone is launching isn't launched twice (CLI and daemon race, measured 2026-12-08)", () => {
+  const h = herdr();
+  clean(h);
+  lead(h);
+  const v = J.create(h.sys, { leader: "boss", brief, noLaunch: true });
+  store.update((d) => Object.assign(d.jobs[v.id], { held: false, launching: new Date().toISOString() }));
+  assert.equal(J.launch(h.sys, v.id), null, "someone else holds the launch");
+  J.tick(h.sys);
+  assert.equal(job(v.id).stage, "queued");
+  store.update((d) => { d.jobs[v.id].launching = new Date(Date.now() - 120_000).toISOString(); }); // a crashed launcher
+  J.tick(h.sys);
+  assert.equal(job(v.id).stage, "working");
+  assert.match(J.contract(job(v.id)), /run it alone/);
+  J.end(h.sys, v.id, "discarded");
+});

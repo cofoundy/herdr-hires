@@ -22,8 +22,21 @@ export const BLOCKED_S = 120; // a helper on a dialog this long: its leader is t
 const START_GRACE_MS = 15_000; // right after `hc run` a terminal may not be listed yet
 const STORE_VARS = ["HIRES_HOME", "XDG_STATE_HOME", "HERDR_APP_HOME"]; // the store travels: the helper's `hire report` finds the same one
 const ID_RE = /^[0-9a-f]{8}$/;
-// Claude Code's "trust this folder?" (ready.mjs DIALOG): on a folder the engine made empty for a job with no --dir
+// Claude Code's "trust this folder?" (ready.mjs DIALOG). It asks for a folder the engine just made (a job with no
+// --dir), and for a worktree whose repository has no trust entry of its own, even inside a folder the person trusted.
 const TRUST_RE = /trust (?:the files in )?this folder|Is this a project you created or one you trust/i;
+
+/** Would Claude Code open this folder without asking? It, or a folder above it, trusted in Claude Code's config
+ * (read only). The engine answers the trust question for a helper only where the person already said yes. */
+export function trustedByPerson(dir) {
+  const file = path.join(process.env.CLAUDE_CONFIG_DIR || process.env.HOME || "", ".claude.json");
+  let projects = {};
+  try { projects = JSON.parse(fs.readFileSync(file, "utf8")).projects ?? {}; } catch { return false; }
+  for (let d = path.resolve(dir); ; d = path.dirname(d)) {
+    if (projects[d]?.hasTrustDialogAccepted === true) return true;
+    if (d === path.dirname(d)) return false;
+  }
+}
 
 const jobsOf = (db) => db.jobs ?? {};
 const list = (v) => (Array.isArray(v) ? v.map(String) : typeof v === "string" && v.trim() ? [v] : []);
@@ -127,7 +140,8 @@ export function settingsFor(job, { leader, cfg = store.config(), cli = A.cliRef(
 
 export function contract(job, cli = A.cliRef()) {
   return [`You are the helper of job ${job.id}, for ${job.leader}. Its brief is ${job.control}/brief.md.`,
-    `Work only in your folder, ${job.dir}.`,
+    `Work only in your folder, ${job.dir}; write files with the Write and Edit tools.`,
+    `The report command is the one command you are allowed: run it alone, not chained to another one.`,
     `When you are done, write what you did in a file in your folder and run: ${cli} report --file <that file> --status done`,
     `(--status failed if you couldn't do it). If you need something from ${job.leader} to go on, run`,
     `${cli} report --file <file with your question> --status needs-input and end your turn: the answer is typed in here.`].join(" ");
@@ -154,6 +168,14 @@ const maxWorkers = (cfg) => (Number(cfg.max_workers) > 0 ? Number(cfg.max_worker
 
 /** Starts the helper of a job (queued → working). → its terminal, or throws (the job goes down). */
 export function launch(sys, id) {
+  // one launcher per job: the CLI (--revise, --launch, a new job) and the daemon's pass can both see it queued
+  const mine = store.update((d) => {
+    const j = need(d, id);
+    if (j.stage !== "queued" || (j.launching && Date.now() - Date.parse(j.launching) < 60_000)) return false;
+    j.launching = now0();
+    return true;
+  });
+  if (!mine) return null;
   const db = store.load();
   const job = need(db, id);
   const cfg = store.config();
@@ -169,10 +191,10 @@ export function launch(sys, id) {
   try { t = JSON.parse(r.stdout)?.address ?? null; } catch { /* not JSON */ }
   if (r.code !== 0 || !t) {
     const why = R.oneLine((r.stderr || r.stdout || "").trim(), 300) || `hc run exit ${r.code}`;
-    store.update((d) => Object.assign(need(d, id), { stage: "down", since: now0(), terminal: null, lastError: `didn't start: ${why}` }));
+    store.update((d) => Object.assign(need(d, id), { stage: "down", since: now0(), terminal: null, launching: null, lastError: `didn't start: ${why}` }));
     throw new Oops(`hire: Herdr didn't start the helper of job ${id}: ${why}`);
   }
-  store.update((d) => Object.assign(need(d, id), { stage: "working", since: now0(), startedAt: now0(), terminal: t, held: false, told: {}, blockedSince: null, lastError: null }));
+  store.update((d) => Object.assign(need(d, id), { stage: "working", since: now0(), startedAt: now0(), terminal: t, held: false, told: {}, blockedSince: null, lastError: null, launching: null }));
   A.log(`job ${id}: helper ${t} for ${job.leader} (round ${job.round})`);
   return t;
 }
@@ -441,7 +463,15 @@ export function tick(sys, now = new Date()) {
           out.push(`job ${id}: down (its terminal ended)`);
           continue;
         }
-        if (live && !j.trusted && !j.repo && now - started < 180_000) { // a folder of its own the engine just made
+        if (live && e.agent && !/claude/.test(e.agent) && now - started > 60_000) { // its Claude ended and something else runs there
+          H.killTerminal(sys, j.terminal);
+          store.update((d) => Object.assign(need(d, id), { stage: "down", since: now.toISOString(), terminal: null }));
+          tellAbout(sys, id, `Job ${id} (${R.oneLine(j.title, 80)}): its helper's Claude ended while it was ${j.stage}. hire job --revise ${id} --note "…" starts another, or --close ${id}`, "job-failed");
+          out.push(`job ${id}: down (its Claude ended)`);
+          continue;
+        }
+        // the trust question, on a folder the engine just made, or on a worktree of a repository the person trusts
+        if (live && !j.trusted && now - started < 180_000 && (!j.repo || trustedByPerson(j.repo))) {
           const screen = RD.readScreen(sys, j.terminal) ?? "";
           if (TRUST_RE.test(screen.slice(-3000)) && screen.includes(j.dir)) {
             sys.exec("hc", ["keys", j.terminal, "down", "enter"], { env: H.asEngine() });
@@ -467,7 +497,7 @@ export function tick(sys, now = new Date()) {
         }
       }
       if (j.stage === "queued" && !j.held && liveCount(store.load(), j.leader) < maxWorkers(cfg)) {
-        try { out.push(`job ${id}: out of the queue in ${launch(sys, id)}`); } catch (err) {
+        try { const t = launch(sys, id); if (t) out.push(`job ${id}: out of the queue in ${t}`); } catch (err) {
           tellAbout(sys, id, `Job ${id}: ${err.message}`, "job-failed");
           out.push(`job ${id}: ${err.message}`);
         }

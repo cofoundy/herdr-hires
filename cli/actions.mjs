@@ -40,10 +40,13 @@ export function log(line) {
   } catch { /* logging never breaks a hire */ }
 }
 
-/** How agents should call the CLI: `hire` when the shim is on PATH, else node + the full path. */
+/** How agents should call the CLI: `hire` when the shim is on PATH and runs this CLI, else node + the full path (a
+ * helper started by another copy of the engine, or a store of its own, reports to the copy that started it). */
 export function cliRef() {
   const onPath = (process.env.PATH ?? "").split(path.delimiter).includes(path.dirname(SHIM));
-  return fs.existsSync(SHIM) && onPath ? "hire" : `node "${CLI}"`;
+  let mine = false;
+  try { mine = fs.readFileSync(SHIM, "utf8").includes(`"${CLI}"`); } catch { /* no shim */ }
+  return mine && onPath ? "hire" : `node "${CLI}"`;
 }
 
 // ── faces ──
