@@ -69,6 +69,16 @@ export function faces(name) {
   return out;
 }
 
+/** The faces the list and the card show: the one another program (a layer) shows for its space in spacebar, so a
+ * hire looks the same in the sidebar, its list and its card; else the engine's own (faces). */
+export function shownFaces(name, db = store.load()) {
+  const own = faces(name);
+  const icon = db.layerFaces?.[name];
+  const rel = icon ? path.relative(store.appHome(), icon) : null;
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel) || !fs.existsSync(icon)) return own;
+  return { ...own, awakeRel: rel, asleepRel: rel, brightRel: rel, layer: true };
+}
+
 /** The room it sleeps in, for its card: drawn once per style, like its faces. */
 export function scenes(name, about = "") {
   const sc = scene(name, { about });

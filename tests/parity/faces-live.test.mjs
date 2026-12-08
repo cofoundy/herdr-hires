@@ -155,3 +155,18 @@ test("a space the layer paints by its name keeps the layer's face; the engine's 
   assert.equal(live()[f.space], undefined, "the engine's entry by id is gone");
   assert.deepEqual(live()[name], theirs, "the layer's entry is untouched");
 });
+
+test("the list and the card show the face the layer paints for its space", () => {
+  const h = herdr();
+  const f = A.create(h.sys, { name: "secretario", dir: root });
+  A.tick(h.sys);
+  assert.match(A.shownFaces("secretario").awakeRel, /data\/hires\/faces\/secretario-awake\.svg$/, "nobody else paints it: its own face");
+  const icon = path.join(process.env.HERDR_APP_HOME, "cofoundy", "avatares", "secretario-dormida.svg");
+  fs.mkdirSync(path.dirname(icon), { recursive: true });
+  fs.writeFileSync(icon, "<svg/>");
+  fs.writeFileSync(liveFile, JSON.stringify({ ...live(), [h.spaces[f.space].name]: { icon } }));
+  A.tick(h.sys);
+  const got = A.shownFaces("secretario");
+  assert.equal(got.brightRel, path.join("cofoundy", "avatares", "secretario-dormida.svg"));
+  assert.equal(got.awakeRel, got.asleepRel);
+});
