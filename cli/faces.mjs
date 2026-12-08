@@ -100,9 +100,18 @@ export function paint(db, { sys = H.realSys, ls, cubes, cfg = store.config(), lo
     if (!v || STATES.indexOf(state) < STATES.indexOf(v.state)) view[f.space] = { f, state };
   }
   const faces = {}, keys = [];
+  // spacebar also takes an entry keyed by the space's name: a layer that paints by name (Cofoundy's faces, with their
+  // frames) keeps that space, and an entry of ours by id, which spacebar would show over it, goes
+  let names = null;
+  const nameOf = (space) => {
+    if (names === null) names = new Map((H.appLs(sys)?.spaces ?? []).filter((s) => !s.machine).map((s) => [s.id, s.name]));
+    return names.get(space);
+  };
   for (const [space, { f, state }] of Object.entries(view)) {
     const prev = live[space];
     if (prev && !mine.has(space) && !ours(prev.icon)) continue; // another program (or the person) paints this space
+    const byName = nameOf(space);
+    if (byName && byName !== space && live[byName] && !ours(live[byName].icon)) continue; // painted by its name
     const had = shown[f.name];
     let icon = had?.state === state && had.cmd === (cfg.face_cmd ?? null) && had.icon && fs.existsSync(had.icon) ? had.icon : null;
     if (!icon) {

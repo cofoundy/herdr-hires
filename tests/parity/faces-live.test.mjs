@@ -140,3 +140,18 @@ test("the words follow sign.lang: Spanish for a layer that speaks it", () => {
     if (e.label) assert.ok(e.label.length <= 16, e.label);
   }
 });
+
+test("a space the layer paints by its name keeps the layer's face; the engine's entry by id goes", () => {
+  // Mac, 8-dic: copiloto, evolucion, cfo and secretario moved to the engine and spacebar showed the engine's cubes
+  // (keyed by space id) over Cofoundy's faces (keyed by the space's name, with their frames)
+  const h = herdr();
+  const f = A.create(h.sys, { name: "copiloto", dir: root });
+  A.tick(h.sys);
+  assert.ok(live()[f.space], "painted by id while nobody paints it by name");
+  const name = h.spaces[f.space].name;
+  const theirs = { icon: "/elsewhere/cofoundy/avatares/copiloto-despierta.svg", frames: ["/elsewhere/a.svg", "/elsewhere/b.svg"], every: 400 };
+  fs.writeFileSync(liveFile, JSON.stringify({ ...live(), [name]: theirs }));
+  A.tick(h.sys);
+  assert.equal(live()[f.space], undefined, "the engine's entry by id is gone");
+  assert.deepEqual(live()[name], theirs, "the layer's entry is untouched");
+});
