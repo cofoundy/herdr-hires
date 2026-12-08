@@ -7,7 +7,7 @@ import path from "node:path";
 import * as H from "./herdr.mjs";
 
 /** A dialog on screen (a permission, a menu, "trust this folder?"): nothing is typed over it. */
-export const DIALOG = /Enter to select|Do you want to (?:proceed|make this edit|create|allow|run)|Esc to cancel|❯\s*1\.\s|Resume this conversation\?|Would you like to proceed|trust (?:the files in )?this folder/i;
+export const DIALOG = /Enter to select|Do you want to (?:proceed|make this edit|create|allow|run)|Esc to cancel|❯\s*1\.\s|Resume this conversation\?|Would you like to proceed|Enter to confirm|trust (?:the files in )?this folder/i;
 /** Claude Code's input line: "❯" and a (non-breaking) space at the start of a line. */
 export const PROMPT = /^[❯>][  ]/m;
 const SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu", "pwsh"]);

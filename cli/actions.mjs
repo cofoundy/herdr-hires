@@ -31,6 +31,7 @@ const SHIM = path.join(os.homedir(), ".local", "bin", "hire");
 
 export { Oops } from "./oops.mjs";
 import { Oops } from "./oops.mjs";
+import * as CP from "./copies.mjs";
 
 export function log(line) {
   try {
@@ -363,6 +364,7 @@ export function tick(sys, now = new Date()) {
   const ls = H.hcLs(sys);
   if (!ls) return ["hc didn't answer"];
   const out = [];
+  try { out.push(...CP.follow(sys)); } catch (e) { out.push(`copies: ${e.message}`); } // fila 26: a session copied to another account
   try { out.push(...LS.prune(now)); } catch (e) { out.push(`listens: ${e.message}`); } // this box's, past their end
   for (const { name, then } of WT.endHolds(now)) { // a meeting's hold ended: sleep comes back; its `then`, once
     out.push(`${name}: its hold ended`);
