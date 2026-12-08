@@ -16,6 +16,7 @@ import * as P from "./plug.mjs";
 import * as X from "./external.mjs";
 import * as LS from "./listens.mjs";
 import * as WT from "./waits.mjs";
+import * as J from "./jobs.mjs";
 
 const HELP = `hire — Claude Code agents in Herdr with a name and a memory, asleep until there's work
 
@@ -49,8 +50,20 @@ const HELP = `hire — Claude Code agents in Herdr with a name and a memory, asl
   hire hold <name> --until T [--then TEXT] [--json] | --off    a meeting: it doesn't sleep before T; TEXT at T
   hire wait <name> --for <terminal|hire> [--why W] [--json] | --off [--for X]
                                         it is told when that one ends its turn (and doesn't ask its person meanwhile)
+  hire job <leader> --brief <file.md> [--dir D] [--env K=V]… [--timeout T] [--no-launch] [--json]
+                                        hand a job to a helper: a Claude Code with no name, in a folder of its own
+                                        (with --dir, a git worktree of D on branch job/<id>), in its leader's space;
+                                        it hands the job back with hire report, and its leader can sleep meanwhile
+  hire job --reply <id> --file F        answer a helper that asked (needs-input)
+  hire job --revise <id> --note N       one more round on the same folder (delivered or down)
+  hire job --launch <id> | --close <id> | --discard <id>
+                                        start a held job · close it · drop it (its folder stays if it has changes)
+  hire jobs [<leader>] [--json]         the jobs: stage, round, who they wait for and since when
+  hire report [--file F] [--status done|failed|needs-input]
+                                        (inside a helper) hand the job back to its leader
   hire release <name> [--json]          let it go without touching its terminal; prints what it had queued
-  hire forget <name>                    remove it (its conversation stays in Claude Code)
+  hire forget <name> [--with-jobs]      remove it (its conversation stays in Claude Code); with open jobs, only
+                                        with --with-jobs, which discards them first
   hire screen <name>                    its last screen before it fell asleep
   hire history <name> [--turns N] [--full] [--json]
                                         its last turns, read from its Claude Code conversation
@@ -73,7 +86,7 @@ const HELP = `hire — Claude Code agents in Herdr with a name and a memory, asl
   (hire new <name> … works too)
 `;
 
-const FLAGS = new Set(["json", "plain", "urgent", "now", "global", "take", "off", "listens", "by-from", "ended"]); // take no value
+const FLAGS = new Set(["json", "plain", "urgent", "now", "global", "take", "off", "listens", "by-from", "ended", "no-launch", "with-jobs"]); // take no value
 const MANY = new Set(["env"]); // may repeat
 
 function parse(argv) {
@@ -151,9 +164,10 @@ async function daemonRun({ service = false } = {}) {
     } catch (e) { if (!S.noSpace(e)) break; }
     const db = store.load();
     const n = Object.keys(db.hires).length;
-    empty = n || attention.wanted() ? 0 : empty + 1;
+    const jobs = J.pending(db); // an open job keeps it: its helper can end, time out or get stuck with no hire left
+    empty = n || jobs || attention.wanted() ? 0 : empty + 1;
     if (S.idleExit({ empty, server, service })) break; // nobody to look after for 5 minutes
-    for (const l of S.pass({ tick: () => [...(n ? A.tick(sys) : []), ...attention.tick(sys)], repair: () => (n ? repair(sys) : []), guard, service, state })) A.log(l);
+    for (const l of S.pass({ tick: () => [...(n ? A.tick(sys) : []), ...(jobs ? J.tick(sys) : []), ...attention.tick(sys)], repair: () => (n ? repair(sys) : []), guard, service, state })) A.log(l);
     // the service runs the CLI from where it is installed: a new version on disk means leave and be started again
     if (service && Date.now() - (state.versionAt ?? started) > 60_000 && (state.versionAt = Date.now()) && A.version() !== version) { A.log(`daemon ${process.pid}: version ${A.version()} on disk, restarting`); bye(75); }
     const busy = Object.values(db.hires).some((f) => f.state === "falling") || Object.keys(db.hires).some((k) => store.waiting(k, { all: true }).length);
@@ -273,13 +287,13 @@ async function main(argv) {
       const f = store.load().hires[pos[0]];
       if (!f) { console.log(JSON.stringify({ missing: true, name: pos[0] })); return 0; }
       A.ensureDaemon();
-      const view = Sleep.withCardLines(R.cardView(f, { face: A.faces(f.name)[f.external && f.state !== "asleep" ? "awakeRel" : "asleepRel"], scene: A.scenes(f.name, f.about), waiting: store.waiting(f.name, { all: true }).length, webhook: webhookUrl() }), f.name);
+      const view = Sleep.withCardLines(R.cardView(f, { face: A.faces(f.name)[f.external && f.state !== "asleep" ? "awakeRel" : "asleepRel"], scene: A.scenes(f.name, f.about), waiting: store.waiting(f.name, { all: true }).length, webhook: webhookUrl(), jobs: J.cardLines(f.name) }), f.name);
       console.log(JSON.stringify(f.external ? { ...view, ...X.cardExtra(f) } : view));
       return 0;
     }
     case "roster": { // read by the sidebar mod
       const db = store.load();
-      console.log(JSON.stringify({ hires: Object.values(db.hires).map((f) => ({ ...R.rosterView(f, { face: A.faces(f.name), waiting: store.waiting(f.name, { all: true }).length }), group: f.group ?? null })) }));
+      console.log(JSON.stringify({ hires: Object.values(db.hires).map((f) => ({ ...R.rosterView(f, { face: A.faces(f.name), waiting: store.waiting(f.name, { all: true }).length, jobs: J.summary(f.name, db) }), group: f.group ?? null })) }));
       return 0;
     }
     case "sidebar": {
@@ -381,8 +395,8 @@ async function main(argv) {
     case "release": {
       if (!pos[0]) throw new A.Oops("hire release <name> [--json]");
       try {
-        const r = P.release(sys, pos[0]);
-        console.log(opt.json ? JSON.stringify(r) : `${r.name} is let go (its terminal stays as it is); ${r.queue.length} message(s) it had not received are printed with --json`);
+        const r = { ...P.release(sys, pos[0]), jobs: J.released(pos[0]) }; // its jobs stay, marked: hire jobs
+        console.log(opt.json ? JSON.stringify(r) : `${r.name} is let go (its terminal stays as it is); ${r.queue.length} message(s) it had not received are printed with --json${r.jobs.length ? `; it leaves ${r.jobs.length} open job(s): hire jobs` : ""}`);
         return 0;
       } catch (e) {
         if (!(e instanceof P.Busy)) throw e;
@@ -392,9 +406,40 @@ async function main(argv) {
       }
     }
     case "forget": case "rm": {
-      if (!pos[0]) throw new A.Oops("hire forget <name>");
+      if (!pos[0]) throw new A.Oops("hire forget <name> [--with-jobs]");
+      const open = J.openOf(pos[0]);
+      if (open.length && !opt["with-jobs"]) throw new A.Oops(`hire: ${pos[0]} has ${open.length} open job(s): hire jobs ${pos[0]}, or --with-jobs to discard them`);
+      for (const j of open) J.end(sys, j.id, "discarded");
       A.forget(sys, pos[0]);
       console.log(`${pos[0]} is forgotten (its Claude Code conversation is still on disk)`);
+      return 0;
+    }
+    case "job": {
+      const env = envOf(opt.env);
+      const act = ["reply", "revise", "launch", "close", "discard"].filter((k) => opt[k] !== undefined);
+      if (act.length > 1) throw new A.Oops(`hire job: one of --${act.join(", --")} at a time`);
+      const out = (v) => { console.log(opt.json ? JSON.stringify(v) : J.jobsLine(v)); return 0; };
+      if (act.length) {
+        const id = str(opt[act[0]]);
+        if (!id) throw new A.Oops(`hire job --${act[0]} <id>`);
+        if (act[0] === "reply") return out(J.reply(sys, id, { file: str(opt.file) }));
+        if (act[0] === "revise") return out(J.revise(sys, id, { note: str(opt.note), env }));
+        if (act[0] === "launch") return out(J.launchCmd(sys, id, { env }));
+        return out(J.end(sys, id, act[0] === "close" ? "closed" : "discarded"));
+      }
+      return out(J.create(sys, { leader: pos[0], brief: str(opt.brief), dir: str(opt.dir), env, timeout: opt.timeout, noLaunch: Boolean(opt["no-launch"]) }));
+    }
+    case "jobs": {
+      const r = J.listView(sys, { leader: pos[0] });
+      if (opt.json) { console.log(JSON.stringify(r, null, 2)); return 0; }
+      if (!r.jobs.length) console.log("No jobs.");
+      for (const v of r.jobs) console.log(J.jobsLine(v));
+      for (const o of r.orphans) console.log(`⚠️  ${o.terminal} is the helper of job ${o.job} (${o.stage ?? "gone"}) and still alive`);
+      return 0;
+    }
+    case "report": {
+      const r = J.report(sys, { file: str(opt.file), status: str(opt.status) ?? "done" });
+      console.log(opt.json ? JSON.stringify(r) : `job ${r.id}: ${r.stage}${r.notice === "sent" ? ", its leader is told" : ` (${r.notice})`}. End your turn now.`);
       return 0;
     }
     case "webhook": {

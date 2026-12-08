@@ -205,6 +205,9 @@ export default class HireCard extends View {
         .when(d.moreLines > 0, (x) => x.child(text(`and ${d.moreLines} more`, t.dim, 12))))))
       .when(Boolean(x) && lines.length > 0, (el) => el.child(section("LISTENS TO", v_flex().gap(4)
         .children(lines.map((l) => text(l, t.muted, 12.5))))))
+      // its jobs (hire job): one line each, its stage and who it waits for; no buttons yet
+      .when((d.jobs ?? []).length > 0, (el) => el.child(section("JOBS", v_flex().gap(4)
+        .children(d.jobs.map((l) => text(l, t.muted, 12.5))))))
       .when(!x || alarms.length > 0 || x.canTell, (el) => el.child(section(x ? "REACHES IT" : "WAKES WHEN", v_flex().gap(6)
         .children(alarms.map((a) => chip("alarm", `${a.at}${a.text ? ` · ${a.text}` : ""}`, true)))
         .when(!x || x.canTell, (y) => y.child(chip("mail", x ? "Someone writes to it, here or with hire tell" : "Someone writes to it, here or from another hire", false)))
