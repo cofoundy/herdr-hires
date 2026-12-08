@@ -132,9 +132,10 @@ export function runGuard(sys, cfg, { brief, dir }) {
  * does not promise to contain the helper. */
 export function settingsFor(job, { leader, cfg = store.config(), cli = A.cliRef() } = {}) {
   const abs = (p) => `/${path.resolve(p)}`; // `//abs/path`: one slash would be read relative to settings.json
+  // path rules on Edit cover every tool that writes (Write, MultiEdit…): Claude Code warns a Write(path) rule never matches
   const allow = [...new Set(["Bash(hire report:*)", `Bash(${cli} report:*)`]), `Read(${abs(job.control)}/**)`,
-    `Edit(${abs(job.dir)}/**)`, `Write(${abs(job.dir)}/**)`, ...list(leader?.job_allow ?? cfg.job_allow)];
-  const deny = [...list(leader?.job_deny ?? cfg.job_deny), `Edit(${abs(store.paths().home)}/**)`, `Write(${abs(store.paths().home)}/**)`];
+    `Edit(${abs(job.dir)}/**)`, ...list(leader?.job_allow ?? cfg.job_allow)];
+  const deny = [...list(leader?.job_deny ?? cfg.job_deny), `Edit(${abs(store.paths().home)}/**)`];
   return { permissions: { allow, deny } };
 }
 
