@@ -465,6 +465,7 @@ async function main(argv) {
       try {
         const inst = A.installedVersion();
         // a new version may draw new faces; a reinstall may have removed the mods or the command
+        if (!A.mayInstall(inst)) return 0; // an older copy (a session opened before the update): leave the newer one
         if (!inst || inst.version !== A.version() || inst.cli !== A.CLI || !A.setupIntact()) { A.setup(sys, { quiet: true }); A.paintLive(); }
         if (Object.keys(store.load().hires).length || attention.wanted()) A.ensureDaemon();
       } catch (e) { A.log(`hook: ${e.message}`); }
