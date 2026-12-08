@@ -158,6 +158,9 @@ export function rosterView(f, extra = {}, now = new Date()) {
     waiting: extra.waiting ?? 0,
     away: awayOf(f, now),
     dir: f.dir ?? null,
+    needs: Boolean(f.needsYou), // a question of its own is open for its person (the ❓): it goes first in the list
+    since: (asleep ? f.sleptAt : f.wokeAt ?? f.created) ?? null,
+    nextAt: next?.at ?? null,
   };
 }
 

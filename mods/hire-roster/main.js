@@ -17,6 +17,28 @@ function statusOf(h, agent) {
   return { word: h.word, tone: "awake" };
 }
 
+/** Its place in «Priority», as in the Agents list: needs you, working, awake (or with messages waiting), then asleep. */
+function rankOf(v) {
+  if (v.st.tone === "blocked" || v.h.needs) return 0;
+  if (v.st.tone === "working") return 1;
+  if (v.st.tone === "awake" || v.h.waiting) return 2;
+  return 3;
+}
+const ms = (iso) => (iso ? Date.parse(iso) || 0 : 0);
+
+/** Priority order: by rank; awake ones by the latest change first; asleep ones by the next alarm, then the latest nap. */
+export function byPriority(views) {
+  return [...views].sort((a, b) => {
+    const ra = rankOf(a), rb = rankOf(b);
+    if (ra !== rb) return ra - rb;
+    if (ra === 3) {
+      const na = ms(a.h.nextAt) || Infinity, nb = ms(b.h.nextAt) || Infinity;
+      if (na !== nb) return na - nb;
+    }
+    return ms(b.h.since) - ms(a.h.since) || a.h.name.localeCompare(b.h.name);
+  });
+}
+
 export default class HireRoster extends View {
   init(_p, cx) {
     this.hires = null;
@@ -29,6 +51,7 @@ export default class HireRoster extends View {
     this.nameIn.on("submit", (_e, cx) => this.aboutIn.focus());
     this.aboutIn.on("submit", (_e, cx) => this.hireNew(cx));
     this.open = new Set(); // groups unfolded by a click
+    this.sort = "priority"; // "priority": one list, who needs you first (as the Agents list); "grouped": by group
     cx.spawn(async (cx) => {
       try { this.cli = JSON.parse((await readTextFile(`${appHome()}/data/hires/cli.json`)) ?? "null"); } catch { this.cli = null; }
       await this.read(cx);
@@ -89,13 +112,16 @@ export default class HireRoster extends View {
     const list = this.hires ?? [];
     const byTab = new Map(agents().map((a) => [a.tab, a]));
     const shownTab = focused()?.tab; // the tab on screen: a sleeping hire has no agent, only its card
-    const views = list.map((h) => ({ h, st: statusOf(h, byTab.get(h.tab)) }));
+    const views = byPriority(list.map((h) => ({ h, st: statusOf(h, byTab.get(h.tab)) })));
     const working = views.filter((v) => v.st.tone === "working" || v.st.tone === "blocked").length;
     const toneColor = { asleep: t.dim, awake: t.muted, working: t.working, blocked: t.blocked };
 
     const header = h_flex().px(16).pt(10).h(32).flex_none().items_center().gap(8)
       .child(div().text_size(12.5).text_color(t.muted).child("Hires"))
       .child(div().flex_1().text_size(11.5).text_color(t.dim).child(list.length ? `${list.length}${working ? ` · ${working} working` : ""}` : ""))
+      .child(div().id("hire-sort").px(6).h(22).flex().items_center().rounded(6).cursor_pointer().text_size(11.5).text_color(t.dim)
+        .hover((x) => x.bg(t.hover)).on_click((_e, cx) => { this.sort = this.sort === "priority" ? "grouped" : "priority"; cx.notify(); })
+        .child(this.sort === "priority" ? "Priority" : "Grouped"))
       .child(div().id("hire-new").px(8).h(22).flex().items_center().rounded(6).cursor_pointer().text_size(12).text_color(t.foreground)
         .bg(this.form ? t.selected : t.background + "00").hover((x) => x.bg(t.hover))
         .on_click((_e, cx) => { this.form = !this.form; if (this.form) this.nameIn.focus(); cx.notify(); }).child(this.form ? "Cancel" : "+ Hire"));
@@ -159,7 +185,7 @@ export default class HireRoster extends View {
     if (this.hires && !list.length && !this.form) return root.child(div().px(16).text_size(12).text_color(t.dim).child("No hires yet. + Hire makes your first one."));
     const groups = new Map();
     for (const v of views) if (v.h.group) (groups.get(v.h.group) ?? groups.set(v.h.group, []).get(v.h.group)).push(v);
-    if (!groups.size) return root.children(views.map(card));
+    if (!groups.size || this.sort === "priority") return root.children(views.map(card));
     const rows = views.filter((v) => !v.h.group).map(card);
     for (const [g, vs] of groups) {
       rows.push(groupRow(g, vs));
