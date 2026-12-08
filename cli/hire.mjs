@@ -273,13 +273,13 @@ async function main(argv) {
       const f = store.load().hires[pos[0]];
       if (!f) { console.log(JSON.stringify({ missing: true, name: pos[0] })); return 0; }
       A.ensureDaemon();
-      const view = Sleep.withCardLines(R.cardView(f, { face: A.faces(f.name)[f.external && f.state !== "asleep" ? "awakeRel" : "asleepRel"], scene: A.scenes(f.name, f.about), waiting: store.waiting(f.name, { all: true }).length, webhook: webhookUrl() }), f.name);
+      const view = Sleep.withCardLines(R.cardView(f, { face: A.shownFaces(f.name)[f.external && f.state !== "asleep" ? "awakeRel" : "asleepRel"], scene: A.scenes(f.name, f.about), waiting: store.waiting(f.name, { all: true }).length, webhook: webhookUrl() }), f.name);
       console.log(JSON.stringify(f.external ? { ...view, ...X.cardExtra(f) } : view));
       return 0;
     }
     case "roster": { // read by the sidebar mod
       const db = store.load();
-      console.log(JSON.stringify({ hires: Object.values(db.hires).map((f) => ({ ...R.rosterView(f, { face: A.faces(f.name), waiting: store.waiting(f.name, { all: true }).length }), group: f.group ?? null })) }));
+      console.log(JSON.stringify({ hires: Object.values(db.hires).map((f) => ({ ...R.rosterView(f, { face: A.shownFaces(f.name, db), waiting: store.waiting(f.name, { all: true }).length }), group: f.group ?? null })) }));
       return 0;
     }
     case "sidebar": {

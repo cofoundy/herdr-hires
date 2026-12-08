@@ -99,7 +99,7 @@ export function paint(db, { sys = H.realSys, ls, cubes, cfg = store.config(), lo
     const v = view[f.space];
     if (!v || STATES.indexOf(state) < STATES.indexOf(v.state)) view[f.space] = { f, state };
   }
-  const faces = {}, keys = [];
+  const faces = {}, keys = [], layer = {}; // layer: hire → the face another program shows for its space
   // spacebar also takes an entry keyed by the space's name: a layer that paints by name (Cofoundy's faces, with their
   // frames) keeps that space, and an entry of ours by id, which spacebar would show over it, goes
   let names = null;
@@ -109,9 +109,9 @@ export function paint(db, { sys = H.realSys, ls, cubes, cfg = store.config(), lo
   };
   for (const [space, { f, state }] of Object.entries(view)) {
     const prev = live[space];
-    if (prev && !mine.has(space) && !ours(prev.icon)) continue; // another program (or the person) paints this space
+    if (prev && !mine.has(space) && !ours(prev.icon)) { if (prev.icon) layer[f.name] = prev.icon; continue; } // another program (or the person) paints this space
     const byName = nameOf(space);
-    if (byName && byName !== space && live[byName] && !ours(live[byName].icon)) continue; // painted by its name
+    if (byName && byName !== space && live[byName] && !ours(live[byName].icon)) { if (live[byName].icon) layer[f.name] = live[byName].icon; continue; } // painted by its name
     const had = shown[f.name];
     let icon = had?.state === state && had.cmd === (cfg.face_cmd ?? null) && had.icon && fs.existsSync(had.icon) ? had.icon : null;
     if (!icon) {
@@ -126,6 +126,7 @@ export function paint(db, { sys = H.realSys, ls, cubes, cfg = store.config(), lo
   for (const k of mine) if (!keys.includes(k) && live[k] && (ours(live[k].icon) || !live[k].icon)) delete live[k]; // it left that space
   if (JSON.stringify(live) !== before) store.writeAtomic(file, JSON.stringify(live, null, 2));
   const changed = JSON.stringify(keys) !== JSON.stringify(db.liveKeys ?? []) || JSON.stringify(faces) !== JSON.stringify(Object.fromEntries(Object.entries(shown).filter(([n]) => faces[n])));
-  if (changed) store.update((d) => { d.liveKeys = keys; d.faces = faces; });
+  const layerChanged = JSON.stringify(layer) !== JSON.stringify(db.layerFaces ?? {});
+  if (changed || layerChanged) store.update((d) => { d.liveKeys = keys; d.faces = faces; d.layerFaces = layer; });
   return true;
 }
