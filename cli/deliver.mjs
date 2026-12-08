@@ -54,8 +54,9 @@ export function deliverNow(sys, f, all, { wake = false, reported = true, turn = 
     if (reported) {
       const g = H.hcGet(sys, f.terminal);
       const st = typeof g?.status === "string" ? g.status : g?.status?.state;
-      if (st === "working" || st === "blocked") { A.log(`${f.name}: it started a turn (${st}); next pass`); return false; }
-      if (st !== "done") guard = ["--if", "idle"];
+      const bg = st === "working" && attention.onlyBackground(g, f.session);
+      if ((st === "working" && !bg) || st === "blocked") { A.log(`${f.name}: it started a turn (${st}); next pass`); return false; }
+      if (st !== "done" && !bg) guard = ["--if", "idle"]; // hc's `--if idle` refuses a «working» with only background left
     }
     const r = sys.exec("hc", ["send", f.terminal, text, ...guard], { timeout: 90_000, env: H.asEngine() });
     if (r.code !== 0) { A.log(`${f.name}: hc send failed: ${(r.stderr || r.stdout || "").trim()}`); return false; }
@@ -87,6 +88,8 @@ export function reachHire(sys, name, now = new Date()) {
     look = RD.liveState(sys, f.terminal, f.session); // hc's row can't tell a mute Claude from a shell, nor a fresh one
     st = look.state === "starting" ? "working" : look.state;
   }
+  // its turn closed and only background work is left (hc ls has no records: hc get has)
+  if (st === "working" && f.terminal && ls && attention.onlyBackground(H.hcGet(sys, f.terminal), f.session)) st = "idle";
   if (f.state === "waking" || f.state === "asleep" || f.state === "stopped" || (ls && (st === "gone" || st === "shell"))) {
     const first = Date.parse(msgs[0].at);
     const wait = debounceOf(f);

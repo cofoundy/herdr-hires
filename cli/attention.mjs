@@ -237,6 +237,14 @@ export function transcript(session, opts = {}) {
   return { ...readRows(rows, opts), mtime };
 }
 
+/** Herdr says «working» only because background work (a subagent, a shell) is alive, and the main turn is closed:
+ * the hire takes a message now (#400 for needs-you; for delivery, toolkit#375 fila 9: pets, 8 Dec, waited 15 min
+ * behind day-old background agents). `row` is its hc ls row or hc get. */
+export function onlyBackground(row, session, opts = {}) {
+  const st = typeof row?.status === "string" ? row.status : row?.status?.state;
+  return st === "working" && Boolean(row?.records && Object.keys(row.records).length) && Boolean(session) && transcript(session, opts).closed;
+}
+
 /** The Claude Code session a terminal runs: a hire's own, `--resume <id>`/`--session-id <id>` in its argv, its
  * `hire.session` label, or ~/.claude/sessions/<pid>.json of its foreground process. */
 export function sessionOf(g, hire) {
