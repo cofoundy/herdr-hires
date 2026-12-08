@@ -5,7 +5,7 @@
 // runs, whether it runs, what it is doing and its last words, with Start (Enter), Stop (s) and its conversation (h).
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, exec, appHome, props, nextCommand, readTextFile, watchFolder, run } from "herdr";
+import { theme, exec, appHome, props, nextCommand, readTextFile, watchFolder, run, settings } from "herdr";
 import { keyAction } from "./keys.js";
 
 const REFRESH_MS = 20000;
@@ -135,7 +135,9 @@ export default class HireCard extends View {
   render(cx) {
     const t = theme();
     const d = this.data;
-    const W = this.size?.width ?? 0, H = this.size?.height ?? 0;
+    // on_size_change reports window px; what we draw is in zoomed px, so a zoomed-in Herdr (1.3 on André's Mac) needs the division
+    const zoom = Number(settings()?.zoom) || 1;
+    const W = (this.size?.width ?? 0) / zoom, H = (this.size?.height ?? 0) / zoom;
     const root = div().id("hire-card").size_full().overflow_y_scrollbar().bg(t.background).text_color(t.foreground)
       .on_size_change((size, cx) => {
         if (Math.abs((this.size?.height ?? 0) - size.height) > 4 || Math.abs((this.size?.width ?? 0) - size.width) > 4) { this.size = size; cx.notify(); }
@@ -163,8 +165,10 @@ export default class HireCard extends View {
     // the room: its picture, and the Zzz rising from the hire's head
     const sc = d.scene;
     // the room is the picture: as big as the pane lets it be, the details a narrow column beside it
-    const infoW = wide ? Math.min(420, Math.max(320, W * 0.34)) : Math.min(500, W - 64);
-    const sceneW = sc ? (wide ? Math.max(260, Math.min(W - infoW - 96, (H - 32) * sc.ratio, 820)) : Math.max(220, Math.min(W - 48, 420))) : 0;
+    const infoW = wide ? Math.min(420, Math.max(320, W * 0.34)) : Math.max(200, Math.min(500, W - 40));
+    // narrow (a split pane, a phone-sized window): who it is and the message box first, then a room that leaves them room
+    const sceneW = sc ? (wide ? Math.max(260, Math.min(W - infoW - 96, (H - 32) * sc.ratio, 820))
+      : Math.max(160, Math.min(W - 40, 420, Math.max(180, H * 0.4) * sc.ratio))) : 0;
     const sceneH = sc ? sceneW / sc.ratio : 0;
     const z = (dx, size, period, rise) => div().absolute().left(dx).top(0).text_size(size).font_semibold().text_color(color)
       .loop("top", { from: 0, to: -rise, period, easing: "ease-in-out" }).loop("opacity", { from: 0.15, to: 1, period: period / 2 }).child("z");
@@ -177,16 +181,17 @@ export default class HireCard extends View {
     const status = x ? (this.waking ? "Starting…" : this.stopping ? "Stopping…" : x.status) : this.waking ? "Waking up…" : d.since ? `Asleep since ${d.since}` : "Asleep";
     const alarms = d.alarms ?? [];
     const lines = d.lines ?? [];
-    const info = v_flex().w(infoW).flex_none().gap(14)
+    const head = v_flex().w(infoW).flex_none().gap(14)
       .child(v_flex().gap(8)
-        .child(h_flex().gap(12).items_center()
+        .child(h_flex().flex_wrap().gap(12).items_center()
           .child(div().text_size(26).font_semibold().child(d.name))
           .child(div().px(10).py(3).rounded(999).bg(color + "24").border(1).border_color(color + "55").text_size(12).text_color(t.foreground).child(status)))
         .when(Boolean(d.about), (el) => el.child(text(d.about, t.muted, 13.5))))
       // a message box: for an external hire only when it has a way to get messages (its tell command)
       .when(!x || x.canTell, (el) => el.child(h_flex().gap(8).items_center()
         .child(Input.new(this.input).flex_1().min_w(0).h(40).px(12).rounded(10).border_1().border_color(color + "88").bg(color + "10").text_size(13.5).text_color(t.foreground))
-        .child(button("hire-send", "Send", "⏎", true, (cx) => (this.input.value().trim() ? this.send(cx) : this.wake(cx))))))
+        .child(button("hire-send", "Send", "⏎", true, (cx) => (this.input.value().trim() ? this.send(cx) : this.wake(cx))))));
+    const rest = v_flex().w(infoW).flex_none().gap(14)
       .when(Boolean(x), (el) => el.child(section("RUNS OUTSIDE HERDR", v_flex().gap(6)
         .child(text(x.where, t.foreground, 13.5))
         .when(Boolean(x.twin), (y) => y.child(text(`Also open in Herdr (${x.twin}): two copies of one agent. Close one.`, t.blocked, 12.5)))
@@ -221,8 +226,9 @@ export default class HireCard extends View {
 
     const body = wide
       // the room stays centered in the pane; the text beside it scrolls when the pane is short
-      ? h_flex().w_full().min_h(H).items_center().justify_center().gap(40).px(28).py(24).when(Boolean(room), (el) => el.child(room)).child(info)
-      : v_flex().w_full().items_center().gap(16).px(24).py(20).when(Boolean(room), (el) => el.child(room)).child(info);
+      ? h_flex().w_full().min_h(H).items_center().justify_center().gap(40).px(28).py(24).when(Boolean(room), (el) => el.child(room))
+        .child(v_flex().w(infoW).flex_none().gap(14).child(head).child(rest))
+      : v_flex().w_full().items_center().gap(16).px(20).py(18).child(head).when(Boolean(room), (el) => el.child(room)).child(rest);
     return root.child(body);
   }
 }
