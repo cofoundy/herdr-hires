@@ -135,6 +135,9 @@ export default class HireRoster extends View {
           .child(h_flex().min_w(0).gap(7).items_center()
             .child(div().flex_none().truncate().text_size(13.5).font_semibold().text_color(t.foreground).child(h.name))
             .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(toneColor[st.tone] ?? t.dim).child(st.word))
+            // its open jobs (hire job), and how many wait for it
+            .when(Boolean(h.jobs?.open), (el) => el.child(div().flex_none().text_size(11).text_color(h.jobs.forIt ? h.color : t.dim)
+              .child(`${h.jobs.open} job${h.jobs.open === 1 ? "" : "s"}${h.jobs.forIt ? ` · ${h.jobs.forIt} for it` : ""}`)))
             .child(div().flex_none().text_size(11).text_color(t.dim).child(h.ago || "")))
           .child(div().min_w(0).truncate().text_size(12).text_color(away ? h.color : t.muted).child(second))
           .child(h_flex().min_w(0).gap(5).items_center()

@@ -158,6 +158,7 @@ export function rosterView(f, extra = {}, now = new Date()) {
     waiting: extra.waiting ?? 0,
     away: awayOf(f, now),
     dir: f.dir ?? null,
+    jobs: extra.jobs ?? null, // {open, forIt}: its open jobs and how many wait for it (hire job)
   };
 }
 
@@ -182,6 +183,7 @@ export function cardView(f, extra = {}, now = new Date()) {
     scene: extra.scene ?? null,
     alarms: alarmsOf(f).map((a) => ({ at: shortTime(a.at, now) ?? a.at, text: a.text ? oneLine(a.text, 90) : "" })),
     webhook: extra.webhook ? `${extra.webhook}/tell/${f.name}` : null,
+    jobs: extra.jobs ?? [], // one line per open job: its stage and who it waits for
   };
 }
 
