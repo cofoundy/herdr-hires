@@ -53,6 +53,13 @@ export function placeOf(sys, terminal) {
   return null;
 }
 
+/** The space a tab is in on this machine: `prefer` when that one has it, else the first that does; null if none. */
+export function spaceOfTab(sys, tab, prefer = null) {
+  if (!tab) return null;
+  const has = (appLs(sys)?.spaces ?? []).filter((s) => !s.machine && (s.tabs ?? []).some((t) => t.id === tab)).map((s) => s.id);
+  return has.includes(prefer) ? prefer : has[0] ?? null;
+}
+
 export function spaceExists(sys, id) {
   return Boolean((appLs(sys)?.spaces ?? []).find((s) => s.id === id));
 }
