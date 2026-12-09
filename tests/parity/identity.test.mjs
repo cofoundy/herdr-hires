@@ -55,6 +55,24 @@ test("hire who: by name or by session (whole or 8+ chars), where it lives; unkno
   assert.deepEqual(JSON.parse(r.stdout), { ref: "nobody", found: false });
 });
 
+test("toolkit#375 C6: hire who --json says what its Claude is doing now, so the layer never reads terminals itself", () => {
+  const h = herdrPlus();
+  const t = h.external(["claude", "--resume", S1]);
+  transcript(S1);
+  P.adoptSession(h.sys, { name: "pm", session: S1, dir: root, terminal: t });
+  assert.deepEqual(ID.whoView(h.sys, get("pm")).status, { state: "idle", seq: "3", mute: false, ours: false });
+  h.terminals[t].status = { state: "blocked", msg: "answer: ¿Envío esto?" }; // its own dialog (comms_send, a permission)
+  h.terminals[t].turn = 4;
+  assert.deepEqual(ID.whoView(h.sys, get("pm")).status, { state: "blocked", seq: "4", mute: false, ours: false });
+  h.terminals[t].status = { state: "blocked", msg: "❓ pick a name" }; // our «needs you» mark: a finished turn, not a dialog
+  assert.deepEqual(ID.whoView(h.sys, get("pm")).status, { state: "done", seq: "4", mute: false, ours: true });
+  const r = spawnSync(process.execPath, [CLI, "who", "pm", "--json"], { encoding: "utf8", env: process.env });
+  assert.equal(r.status, 0);
+  assert.ok("status" in JSON.parse(r.stdout), "the CLI carries it too");
+  h.terminals[t].state = "dead";
+  assert.equal(ID.whoView(h.sys, get("pm")).status, null, "no live terminal, no status");
+});
+
 test("one name, one session: a name alive elsewhere and a session that is another name are refused (exit 3), written down", () => {
   const h = herdrPlus();
   const t1 = h.external(["claude", "--resume", S1]);

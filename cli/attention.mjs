@@ -332,6 +332,26 @@ const sign = (base, what) => `${MARK}${base ? `${base} · ` : ""}${what}`;
 // an empty name gives the tab back its number, as Herdr names it: never leave our sign on it
 const rename = (sys, tab, name) => { if (tab && name != null) H.appDo(sys, "tab.rename", { id: tab, name }); };
 
+/** What a terminal's Claude is doing, as this pass sees it: working, blocked (a dialog of its own), idle or done (its
+ * turn closed: our mark sits on it, or only background work is left, #400); `seq` changes with each turn; `ours`: the
+ * block is our mark, not a dialog. The getters read the screen and the transcript only when they are needed. */
+export function stateOf(g, screenOf, trOf) {
+  const st = statusOf(g), ours = isOurs(st);
+  if (isMute(g)) return { state: muteState(g, String(g.title ?? "").startsWith("✳") ? screenOf() : null), seq: `m${trOf().mtime}`, mute: true, ours };
+  let state = st?.state ?? "idle";
+  if (ours) state = "done"; // the mark sits on a finished turn
+  else if (state === "working" && g.records?.length && trOf().closed) state = "done"; // only background work is left (#400)
+  return { state, seq: String(g.turn ?? ""), mute: false, ours };
+}
+
+/** `stateOf` for one live terminal, read now: what `hire who --json` says as `status` (toolkit#375 C6: the layer asks
+ * this instead of reading terminals itself). → null when hc doesn't answer for it. */
+export function terminalState(sys, terminal, session) {
+  const g = H.hcGet(sys, terminal);
+  if (!g || (g.state && g.state !== "live")) return null;
+  return stateOf(g, () => readScreen(sys, terminal), () => transcript(session, settings()));
+}
+
 // ── stuck: why a message isn't reaching its hire ──
 
 /** What holds the hire, in a person's words: an open dialog gets answered; otherwise it is busy. (toolkit `por_que_atascada`) */
@@ -390,16 +410,12 @@ export function tick(sys, now = new Date(), { force = false } = {}) {
     if (!mute && row.agent !== "claude-code" && !isClaude(g.foreground?.argv) && statusOf(g)?.app !== "claude-code") continue;
     seen.add(t);
     const session = sessionOf(g, hire);
-    const st = statusOf(g);
-    let state = st?.state ?? "idle", seq = String(g.turn ?? "");
     let screen;
     const screenOf = () => (screen === undefined ? (screen = readScreen(sys, t)) : screen);
     let tr;
     const trOf = () => (tr ??= transcript(session, cfg));
-    if (mute) { state = muteState(g, String(g.title ?? "").startsWith("✳") ? screenOf() : null); seq = `m${trOf().mtime}`; }
-    else if (isOurs(st)) state = "done"; // the mark sits on a finished turn
-    else if (state === "working" && g.records?.length && trOf().closed) state = "done"; // only background work is left (#400)
-    const c = { t, g, hire, session, state, seq, mute, ours: isOurs(st), tab: win[t], who: hire?.name || baseName(win[t]?.name) || t };
+    const { state, seq, ours } = stateOf(g, screenOf, trOf);
+    const c = { t, g, hire, session, state, seq, mute, ours, tab: win[t], who: hire?.name || baseName(win[t]?.name) || t };
     try { needsYou(sys, c, att, patch, cfg, t0, trOf, out); } catch (e) { out.push(`${t}: needs-you check failed: ${e.message}`); }
     if (full && state !== "working") try { limits(sys, c, att, cfg, t0, screenOf, out); } catch (e) { out.push(`${t}: limit check failed: ${e.message}`); }
   }
