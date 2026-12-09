@@ -85,6 +85,8 @@ const textOf = (c) => typeof c === "string" ? c : (Array.isArray(c) ? c.filter((
  * closed: the main turn has ended (the last row that opens or closes a turn is an assistant row with end_turn), even if
  * Herdr still sees it working because a background subagent is alive (toolkit `turno_cerrado`, #400). */
 const IDLE_COMPACT = /^Compacted while idle\b/;
+// what Claude Code writes as a user row when its person presses Esc: the turn stopped there, at an empty prompt
+const INTERRUPTED = /^\[Request interrupted by user( for tool use)?\]$/;
 
 export function readRows(rows, { machine = [] } = {}) {
   const isMachine = (t) => [...MACHINE, ...machine].some((p) => t.trimStart().startsWith(p));
@@ -106,6 +108,8 @@ export function readRows(rows, { machine = [] } = {}) {
     // that turn had closed, so the attachments under it don't open it again (pets, 9 Dec: 2 h «working» behind
     // day-old background agents, its screen at an empty prompt)
     if (ty === "system" && IDLE_COMPACT.test(String(rows[i]?.content ?? ""))) { closed = true; break; }
+    // comercial, 9 Dec: its person closed a WhatsApp dialog with Esc; 1 h of messages waited behind 4-hour-old teammates
+    if (ty === "user" && INTERRUPTED.test(textOf(rows[i]?.message?.content).trim())) { closed = true; break; }
     if (ty === "user" || ty === "attachment" || ty === "queue-operation") break;
     if (ty === "assistant") { closed = ["end_turn", "stop_sequence"].includes(rows[i].message?.stop_reason); break; }
   }

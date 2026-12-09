@@ -69,6 +69,19 @@ test("toolkit#375: a session Claude Code compacted while idle is closed, not «w
   assert.equal(att.readRows(compacted.filter((r) => r !== idle)).closed, false, "a compaction mid-turn stays open");
 });
 
+test("toolkit#375: a turn its person stopped with Esc is closed, not «working» behind its background agents", () => {
+  // comercial, 9 Dec (Claude Code 2.1.340): a comms_send dialog closed with Esc, then the recap
+  const esc = (t) => ({ type: "user", message: { role: "user", content: [{ type: "text", text: t }] } });
+  const tool = { type: "user", message: { role: "user", content: [{ type: "tool_result", content: "No enviado" }] } };
+  const stopped = [said("calling a tool", "tool_use"), tool, { type: "attachment" }, { type: "api-request" },
+    esc("[Request interrupted by user]"), { type: "system", subtype: "away_summary", content: "Estamos con…" }];
+  assert.equal(att.readRows(stopped).closed, true);
+  assert.equal(att.readRows([said("calling a tool", "tool_use"), esc("[Request interrupted by user for tool use]\n")]).closed, true);
+  assert.equal(att.readRows([...stopped, wrote("now do this")]).closed, false, "its person wrote after it");
+  assert.equal(att.readRows([said("calling a tool", "tool_use"), esc("[Request interrupted by user] but go on")]).closed, false,
+    "a person's own words are not the marker");
+});
+
 test("toolkit#375 fila 9: a hire whose turn ends with a question shows in «Needs you», ❓ first in its tab, and lets go when its person writes", () => {
   const { h, f } = fresh("scout");
   transcript(f.session, [said("The build is green.\n\nYour turn: approve the deploy to prod")]);
