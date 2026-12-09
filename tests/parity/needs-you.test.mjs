@@ -57,6 +57,18 @@ test("toolkit#375 fila 9: the transcript decides — a person's message answers,
   assert.equal(att.readRows([said("calling a tool", "tool_use")]).closed, false);
 });
 
+test("toolkit#375: a session Claude Code compacted while idle is closed, not «working» behind its background agents", () => {
+  // pets, 9 Dec (Claude Code 2.1.337): the boundary, its summary, the re-attached files, then this notice
+  const idle = { type: "system", subtype: "informational", level: "notice",
+    content: "Compacted while idle, before the prompt cache expired ·\u00a0turn off with \"idleCompaction\": false in settings.json" };
+  const compacted = [said("Done."), { type: "system", subtype: "compact_boundary", content: "Conversation compacted" },
+    { type: "user", isCompactSummary: true, message: { role: "user", content: "This session is being continued…" } },
+    { type: "attachment" }, { type: "attachment" }, idle, { type: "last-prompt" }];
+  assert.equal(att.readRows(compacted).closed, true);
+  assert.equal(att.readRows([...compacted, wrote("and now this")]).closed, false, "its person wrote after it");
+  assert.equal(att.readRows(compacted.filter((r) => r !== idle)).closed, false, "a compaction mid-turn stays open");
+});
+
 test("toolkit#375 fila 9: a hire whose turn ends with a question shows in «Needs you», ❓ first in its tab, and lets go when its person writes", () => {
   const { h, f } = fresh("scout");
   transcript(f.session, [said("The build is green.\n\nYour turn: approve the deploy to prod")]);

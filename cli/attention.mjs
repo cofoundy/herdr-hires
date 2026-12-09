@@ -84,6 +84,8 @@ const textOf = (c) => typeof c === "string" ? c : (Array.isArray(c) ? c.filter((
  * last: the agent's last text since its person last wrote · turn: what that leaves for the person (turnForHuman) ·
  * closed: the main turn has ended (the last row that opens or closes a turn is an assistant row with end_turn), even if
  * Herdr still sees it working because a background subagent is alive (toolkit `turno_cerrado`, #400). */
+const IDLE_COMPACT = /^Compacted while idle\b/;
+
 export function readRows(rows, { machine = [] } = {}) {
   const isMachine = (t) => [...MACHINE, ...machine].some((p) => t.trimStart().startsWith(p));
   let last = "";
@@ -100,6 +102,10 @@ export function readRows(rows, { machine = [] } = {}) {
   let closed = false;
   for (let i = rows.length - 1; i >= 0; i--) {
     const ty = rows[i]?.type;
+    // Claude Code 2.1.33x compacts an idle session («Compacted while idle», after its summary and re-attached files):
+    // that turn had closed, so the attachments under it don't open it again (pets, 9 Dec: 2 h «working» behind
+    // day-old background agents, its screen at an empty prompt)
+    if (ty === "system" && IDLE_COMPACT.test(String(rows[i]?.content ?? ""))) { closed = true; break; }
     if (ty === "user" || ty === "attachment" || ty === "queue-operation") break;
     if (ty === "assistant") { closed = ["end_turn", "stop_sequence"].includes(rows[i].message?.stop_reason); break; }
   }
