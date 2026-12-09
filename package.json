@@ -1,6 +1,6 @@
 {
   "name": "herdr-hires",
-  "version": "0.4.8",
+  "version": "0.4.9",
   "private": true,
   "type": "module",
   "description": "Named Claude Code agents that live in Herdr, sleep when they're done and wake up when someone calls their name.",
