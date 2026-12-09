@@ -14,6 +14,7 @@ import * as TW from "./twin.mjs";
 import * as RD from "./ready.mjs";
 import * as Sleep from "./sleep.mjs";
 import { Oops } from "./oops.mjs";
+import { terminalState } from "./attention.mjs";
 
 /** A name or a session that is already taken: exit 3 (as `be` does). */
 export class Taken extends Oops {
@@ -196,6 +197,8 @@ export function whoView(sys, f) {
     terminal: f.terminal ?? null, space: f.space ?? null, spaceName: space?.name ?? f.spaceName ?? null, tab: f.tab ?? null,
     dir: f.dir ?? null, about: f.about || "", group: f.group ?? null, plain: Boolean(f.plain),
     sleptAt: f.sleptAt ?? null, wokeAt: f.wokeAt ?? null, prevSession: f.prevSession ?? null, bound: last,
+    // what its Claude is doing now (working, blocked, idle, done; seq changes each turn): toolkit#375 C6 reads this
+    status: run?.live ? terminalState(sys, run.terminal, f.session) : null,
   };
 }
 
