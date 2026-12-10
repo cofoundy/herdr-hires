@@ -42,6 +42,9 @@ test("toolkit#375 fila 11: the real screen is recognized, «Stop and wait» foun
   assert.equal(att.limitScreen(PERMISSION), null);
   assert.equal(att.limitScreen("  ⎿  You've hit your weekly limit · resets Dec 3 at 11am (America/Lima)\n" + PROMPT), null, "the line without its menu");
   assert.equal(att.limitScreen(FX + "\n❯ something typed after"), null, "the menu is no longer at the bottom");
+  const lower = FX.replace(/Enter to confirm/g, "enter to confirm").replace(/Esc to cancel/g, "esc to cancel");
+  assert.ok(lower !== FX, "the fixture has the footer");
+  assert.deepEqual(att.limitScreen(lower), { when: "Dec 3 at 11am", tz: "America/Lima", option: "1", cursor: true }, "Claude Code 2.1.34x writes its footer in lowercase");
 });
 
 test("toolkit#375 fila 11: before the reset nothing is typed; the reset is remembered", () => {

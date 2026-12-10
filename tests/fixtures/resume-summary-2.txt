@@ -1,0 +1,10 @@
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  This session is 2h 55m old and 363.8k tokens.
+
+  Resuming the full session uses a lot of your usage limits. Resuming from a summary uses less.
+
+  ❯ 1. Resume from summary (instant, recommended)
+    2. Resume full session as-is
+    3. Don't ask again
+
+  enter to confirm · esc to cancel
