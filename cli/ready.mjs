@@ -23,6 +23,13 @@ export function sessionOfPid(pid) {
   try { return JSON.parse(fs.readFileSync(path.join(claudeSessionsDir(), `${Number(pid)}.json`), "utf8")).sessionId ?? null; } catch { return null; }
 }
 
+/** When that Claude started (ms), from its session file; 0 if unknown. Background work older than this died with a
+ * --resume. */
+export function startedOfPid(pid) {
+  if (!pid) return 0;
+  try { return Number(JSON.parse(fs.readFileSync(path.join(claudeSessionsDir(), `${Number(pid)}.json`), "utf8")).startedAt) || 0; } catch { return 0; }
+}
+
 const base = (a) => path.basename(String(a ?? "")).replace(/^-/, "");
 export const isClaude = (argv) => Boolean(argv?.length) && base(argv[0]) === "claude";
 

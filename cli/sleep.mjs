@@ -10,6 +10,9 @@ import path from "node:path";
 import * as store from "./store.mjs";
 import * as R from "./rules.mjs";
 import * as WT from "./waits.mjs";
+import * as H from "./herdr.mjs";
+import * as RD from "./ready.mjs";
+import * as AT from "./attention.mjs";
 
 export const RETRY_S = 300; // a before_sleep that said no isn't asked again for 5 min (REINTENTO_CIERRE_S)
 export const GATE_TIMEOUT_MS = 60_000; // as long as the toolkit gives closeout.py
@@ -86,6 +89,27 @@ export function mayFallAsleep(sys, f, ls, cfg = store.config()) {
   return { ok: true };
 }
 
+// ── what the countdown sees ──
+/** hc's row, corrected where it can't tell (toolkit#375, 10 Dec: pets, comercial and ukconfianza «working» for hours
+ * behind finished teammates; contenido, a mute Claude, read as a shell): a mute Claude by its screen, with its
+ * transcript's mtime as its turn; a closed turn where only background work is left and nothing it launched since its
+ * Claude started is still running, as idle (the toolkit's `turno_cerrado` + `pendientes`). → {st, turn} */
+export function idleView(sys, f, entry) {
+  let st = f.terminal ? R.terminalState(entry) : "gone";
+  let turn = entry?.turn ?? null;
+  if (!f.terminal || !entry || (st !== "shell" && st !== "working" && st !== "idle")) return { st, turn };
+  const g = H.hcGet(sys, f.terminal);
+  if (!g) return { st, turn };
+  if (st === "shell" || AT.isMute(g)) {
+    const look = RD.liveState(sys, f.terminal, f.session);
+    if (look.state === "shell" || look.state === "gone") return { st: look.state, turn };
+    return { st: look.state === "starting" ? "working" : look.state, turn: `m${AT.transcript(f.session).mtime}` };
+  }
+  if (st === "working" && AT.onlyBackground(g, f.session)
+      && !AT.pendingTasks(f.session, RD.startedOfPid(g.foreground?.pid ?? g.pid)).length) st = "idle";
+  return { st, turn };
+}
+
 // ── the idle countdown, one step per daemon pass ──
 const CLEAR = { idleSince: null, idleTurn: null, sleepsAt: null, sleepRetryAt: null };
 
@@ -95,13 +119,12 @@ export function idleStep(sys, name, { entry, ls, now = new Date(), doSleep, owne
   const f = store.load().hires[name];
   if (!f || f.state !== "awake") return null;
   const mins = idleMinutes(f, cfg);
-  const st = f.terminal ? R.terminalState(entry) : "gone";
+  const { st, turn } = idleView(sys, f, entry);
   const reset = () => {
     if (f.idleSince || f.sleepsAt) store.update((d) => { if (d.hires[name]) Object.assign(d.hires[name], CLEAR); });
   };
   // no countdown: off, not idle, it needs its person, or messages are on their way to it
   if (!mins || st !== "idle" || f.needsYou || store.waiting(name, { now }).length || WT.held(f, now)) { reset(); return null; } // held: a meeting (hire hold)
-  const turn = entry?.turn ?? null;
   if (!f.idleSince || f.idleTurn !== turn) { // someone wrote (or it worked again): from zero
     const since = now.toISOString();
     store.update((d) => { if (d.hires[name]) Object.assign(d.hires[name], { idleSince: since, idleTurn: turn, sleepsAt: new Date(now.getTime() + mins * 60e3).toISOString(), sleepRetryAt: null }); });

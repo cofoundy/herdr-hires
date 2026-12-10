@@ -18,6 +18,8 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), "hires-sleep-"));
 process.env.HIRES_HOME = path.join(root, "state");
 process.env.HERDR_APP_HOME = path.join(root, "herdr-app");
 process.env.HIRES_NO_DAEMON = "1";
+process.env.CLAUDE_CONFIG_DIR = path.join(root, "claude"); // transcripts and session files of the test's own Claudes
+process.env.HIRES_CLAUDE_SESSIONS = path.join(root, "claude", "sessions");
 const A = await import("../../cli/actions.mjs");
 const S = await import("../../cli/sleep.mjs");
 const store = await import("../../cli/store.mjs");
@@ -209,4 +211,51 @@ test("before_sleep says «te_toca: …»: the hire needs its person (❓ as atte
 test("a gate line that is not «te_toca:» stays only in lastError", () => {
   assert.equal(S.needsLine(["closeout: 2 pending", "te_toca: call Luis"]), "call Luis");
   assert.equal(S.needsLine(["closeout: 2 pending", "said te_toca: no"]), null);
+});
+
+
+// ── toolkit#375, 10 Dec: what the countdown sees when hc can't tell ──
+function transcriptOf(session, rows) {
+  const f = path.join(root, "claude", "projects", "-p", `${session}.jsonl`);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, rows.map((r) => JSON.stringify({ timestamp: new Date().toISOString(), ...r })).join("\n") + "\n");
+}
+const ended = { type: "assistant", message: { stop_reason: "end_turn", content: [{ type: "text", text: "Done." }] } };
+const launched = (id) => ({ type: "user", toolUseResult: { backgroundTaskId: id }, message: { content: [{ type: "tool_result", tool_use_id: "u1" }] } });
+const finished = (id) => ({ type: "user", message: { content: `<task-notification><task-id>${id}</task-id><status>completed</status></task-notification>` } });
+
+test("a closed turn with only finished background work left counts down and sleeps; one still running keeps it awake", () => {
+  const h = herdr();
+  const f = born(h, "bg", { idle_sleep: 10 });
+  // pets, 10 Dec: hc said «working» for 11 h; its records (an object keyed by id) were finished teammates
+  Object.assign(h.terminals[f.terminal], { status: "working", records: { tA: { state: "working", title: "review" } } });
+  transcriptOf(f.session, [launched("bash1"), ended]);
+  const t0 = new Date();
+  A.tick(h.sys, t0);
+  A.tick(h.sys, min(t0, 11));
+  assert.equal(get("bg").state, "awake", "bash1 was launched and never ended: it may still run");
+  assert.equal(get("bg").sleepsAt ?? null, null);
+  transcriptOf(f.session, [launched("bash1"), finished("bash1"), ended]);
+  A.tick(h.sys, min(t0, 12));
+  assert.equal(get("bg").sleepsAt, min(t0, 22).toISOString(), "nothing of its own runs: the countdown starts");
+  A.tick(h.sys, min(t0, 22.1));
+  assert.equal(get("bg").state, "asleep");
+});
+
+test("a mute Claude (hc sees a shell, no status) counts down by its screen and sleeps", () => {
+  const h = herdr();
+  const f = born(h, "mute", { idle_sleep: 10 });
+  const pid = 4242;
+  Object.assign(h.terminals[f.terminal], { agent: "zsh", status: undefined, reported: false, turn: 0, title: "✳ contenido",
+    foreground: { argv: ["claude", "--resume", f.session], pid } });
+  fs.mkdirSync(process.env.HIRES_CLAUDE_SESSIONS, { recursive: true });
+  fs.writeFileSync(path.join(process.env.HIRES_CLAUDE_SESSIONS, `${pid}.json`), JSON.stringify({ pid, sessionId: f.session, startedAt: Date.now() - 3600e3 }));
+  transcriptOf(f.session, [ended]);
+  const exec = h.sys.exec;
+  h.sys.exec = (cmd, args, opts) => (cmd === "hc" && args[0] === "read" ? { code: 0, stdout: "Done.\n\n❯ \n", stderr: "" } : exec(cmd, args, opts));
+  const t0 = new Date();
+  A.tick(h.sys, t0);
+  assert.equal(get("mute").sleepsAt, min(t0, 10).toISOString(), "contenido, 10 Dec: read as a shell, it never counted down");
+  A.tick(h.sys, min(t0, 10.1));
+  assert.equal(get("mute").state, "asleep");
 });
