@@ -9,6 +9,9 @@ import { theme, exec, appHome, props, nextCommand, readTextFile, watchFolder, ru
 import { keyAction } from "./keys.js";
 
 const REFRESH_MS = 20000;
+const SETTLE_MS = 1500; // a change in the store: read once it settles (the daemon writes every tick; one read per change was 5 a second per card)
+const ASK_MS = 30000; // a `hire tell` or `hire wake` that hasn't answered by then failed (#38)
+const WAKE_MS = 60000; // the tell went in and this card is still here: by then the hire should be waking (#38)
 
 export default class HireCard extends View {
   init(p, cx) {
@@ -16,6 +19,8 @@ export default class HireCard extends View {
     this.data = null;
     this.error = null;
     this.waking = false;
+    this.askMs = ASK_MS;
+    this.wakeMs = WAKE_MS;
     this.h = cx.focus_handle();
     // the message box: what you write wakes it with your message, and it answers you right here in its tab
     this.input = InputState.new({ placeholder: `Write to ${this.name ?? "it"}…  Enter sends and wakes it` });
@@ -25,7 +30,7 @@ export default class HireCard extends View {
     cx.spawn(async (cx) => {
       this.cli = await this.findCli();
       await this.read(cx);
-      if (this.cli?.home) for (;;) { await watchFolder(this.cli.home); await this.read(cx); }
+      if (this.cli?.home) for (;;) { await watchFolder(this.cli.home); await cx.sleep(SETTLE_MS); await this.read(cx); }
     });
     cx.timer.every(REFRESH_MS, (cx) => cx.spawn(async (cx) => this.read(cx)));
     cx.spawn(async (cx) => {
@@ -51,6 +56,16 @@ export default class HireCard extends View {
     return exec(this.cli.node, [this.cli.cli, ...args], { timeout: 60000 });
   }
 
+  /** `hire tell|wake`, with a deadline of its own: an exec that never settles must not leave «Waking up…» for ever. */
+  async ask(cx, args) {
+    if (!this.cli) throw new Error("hire isn't set up: run `hire setup`");
+    const late = cx.sleep(this.askMs).then(() => null, () => null);
+    const r = await Promise.race([exec(this.cli.node, [this.cli.cli, ...args], { timeout: this.askMs }), late]);
+    if (!r) throw new Error(`hire ${args[0]} didn't answer in ${Math.round(this.askMs / 1000)} s`);
+    if (r.code !== 0) throw new Error((r.stderr || r.stdout || `hire ${args[0]} failed`).trim().split("\n").pop());
+    return r;
+  }
+
   async read(cx) {
     if (!this.name) { this.error = "no hire name in this card's props"; cx.notify(); return; }
     try {
@@ -63,37 +78,49 @@ export default class HireCard extends View {
   }
 
   wake(cx) {
-    if (this.waking || this.data?.missing) return;
-    this.waking = true;
-    this.error = null;
-    cx.notify();
-    cx.spawn(async (cx) => {
-      try {
-        const r = await this.hire(["wake", this.name]);
-        if (r.code !== 0) throw new Error((r.stderr || r.stdout || "couldn't wake it").trim().split("\n").pop());
-        if (this.data?.external) { this.waking = false; await this.read(cx); } // it started elsewhere: show it running
-      } catch (e) { this.error = String(e?.message ?? e); this.waking = false; }
-      cx.notify();
-    });
+    this.act(cx, ["wake", this.name]);
   }
 
   send(cx) {
     const text = this.input.value().trim();
     if (!text) { this.wake(cx); return; } // Enter in an empty box wakes it by hand
+    this.act(cx, ["tell", this.name, text], text);
+  }
+
+  // Send and wake. «Waking up…» lasts until the hire's terminal takes this pane (the motor closes the card). Every
+  // other way out ends in a visible error, with what you wrote back in the box when it didn't go in (#38).
+  act(cx, args, text = "") {
     if (this.waking || this.data?.missing) return;
     this.waking = true;
-    this.error = null;
-    this.input.set_value("");
-    this.input.blur();
+    this.failed = null; // its own field: every read of the store clears `error`
+    const fail = (e, back = true) => {
+      this.failed = String(e?.message ?? e);
+      this.waking = false;
+      if (text && back) this.input.set_value(text);
+    };
+    try {
+      if (text) { this.input.set_value(""); this.h.focus(); } // the keyboard leaves the box (InputState has no blur)
+      cx.spawn(async (cx) => {
+        try {
+          const r = await this.ask(cx, args);
+          if (this.data?.external) { this.waking = false; await this.read(cx); } // it went through its tell / start command
+          else {
+            cx.notify();
+            await cx.sleep(this.wakeMs);
+            if (!this.waking) return;
+            await this.read(cx); // still here: the hire's terminal didn't take this pane
+            // asleep with the message still waiting (a wake by hand: just asleep); delivered and asleep again is fine
+            const d = this.data ?? {};
+            if (this.waking && !["waking", "awake", "falling"].includes(d.state) && (!text || d.waiting > 0)) {
+              const said = (r.stdout || "").trim().split("\n").pop();
+              fail(new Error(`${this.name} is still asleep after ${Math.round(this.wakeMs / 1000)} s${said ? ` (hire said: ${said})` : ""}`), false);
+            } else this.waking = false;
+          }
+        } catch (e) { fail(e); }
+        try { cx.notify(); } catch { /* the hire's terminal took this pane: the card is gone */ }
+      });
+    } catch (e) { fail(e); }
     cx.notify();
-    cx.spawn(async (cx) => {
-      try {
-        const r = await this.hire(["tell", this.name, text]);
-        if (r.code !== 0) throw new Error((r.stderr || r.stdout || "couldn't send it").trim().split("\n").pop());
-        if (this.data?.external) { this.waking = false; await this.read(cx); } // it went through its tell command
-      } catch (e) { this.error = String(e?.message ?? e); this.waking = false; this.input.set_value(text); }
-      cx.notify();
-    });
   }
 
   stop(cx) {
@@ -178,7 +205,8 @@ export default class HireCard extends View {
       .when(!this.waking && !(x && x.running !== false), (el) => el.child(div().absolute().left(sc.head[0] * sceneW).top(sc.head[1] * sceneH).w(0).h(0)
         .child(z(0, 18, 2600, 12)).child(z(16, 25, 3200, 16)).child(z(36, 33, 3800, 22))));
 
-    const status = x ? (this.waking ? "Starting…" : this.stopping ? "Stopping…" : x.status) : this.waking ? "Waking up…" : d.since ? `Asleep since ${d.since}` : "Asleep";
+    const status = x ? (this.waking ? "Starting…" : this.stopping ? "Stopping…" : x.status)
+      : this.waking || d.state === "waking" ? "Waking up…" : d.state === "awake" ? "Awake" : d.since ? `Asleep since ${d.since}` : "Asleep";
     const alarms = d.alarms ?? [];
     const lines = d.lines ?? [];
     const head = v_flex().w(infoW).flex_none().gap(14)
@@ -213,6 +241,7 @@ export default class HireCard extends View {
         div().px(12).py(9).rounded(8).bg(color + "10").border(1).border_color(color + "40").text_size(12.5).text_color(t.muted).child(d.note))))
       .when(!x && d.waiting > 0, (el) => el.child(text(`${d.waiting} message${d.waiting === 1 ? "" : "s"} waiting: waking up…`, t.working)))
       .when(Boolean(x) && d.waiting > 0, (el) => el.child(text(`${d.waiting} message${d.waiting === 1 ? "" : "s"} not taken by its tell command yet`, t.working)))
+      .when(Boolean(this.failed), (el) => el.child(text(this.failed, t.blocked)))
       .when(Boolean(this.error), (el) => el.child(text(this.error, t.blocked)))
       .when(!x, (el) => el.child(h_flex().gap(10)
         .child(button("hire-wake", "Just wake it", "", false, (cx) => this.wake(cx)))
