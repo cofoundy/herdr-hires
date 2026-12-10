@@ -247,6 +247,59 @@ export function transcript(session, opts = {}) {
   return { ...readRows(rows, opts), mtime };
 }
 
+// a background task (a shell run in the background, an async subagent) ends with its <task-notification> (completed,
+// failed, killed, stopped, error), a TaskStop/KillShell, or, a teammate, its agent-message (toolkit FIN_TAREA)
+const TASK_END = /<task-id>([^<]+)<\/task-id>.{0,800}?<status>(?:completed|failed|killed|stopped|error)<\/status>/g;
+const TEAM_END = /agent-message from=\\?\\?"([0-9a-z]+)/g;
+const pendingSeen = new Map(); // session → {key, ids}
+
+/** Background work this session launched since `sinceMs` (its Claude's start: a --resume kills the older ones) that
+ * has no end in its transcript → ids. Reads the whole file, cached by size and mtime: only asked when Herdr says
+ * «working» with records and the main turn is closed. (toolkit `leer_transcript` → pendientes) */
+export function pendingTasks(session, sinceMs = 0) {
+  const f = transcriptFile(session);
+  if (!f) return [];
+  let st;
+  try { st = fs.statSync(f); } catch { return []; }
+  const key = `${st.size}:${st.mtimeMs}:${sinceMs}`;
+  const hit = pendingSeen.get(session);
+  if (hit?.key === key) return hit.ids;
+  const launched = new Set(), ended = new Set(), nameOfUse = new Map(), idOfName = new Map();
+  let text = "";
+  try { text = fs.readFileSync(f, "utf8"); } catch { return []; }
+  for (const ln of text.split("\n")) {
+    if (!ln) continue;
+    if (ln.includes("task-id")) for (const m of ln.matchAll(TASK_END)) ended.add(m[1]);
+    if (ln.includes("agent-message")) for (const m of ln.matchAll(TEAM_END)) ended.add(m[1]);
+    let r;
+    try { r = JSON.parse(ln); } catch { continue; }
+    const ms = r.timestamp ? Date.parse(r.timestamp) : 0;
+    const tur = r.toolUseResult;
+    if (tur && typeof tur === "object" && ms >= sinceMs) {
+      if (tur.backgroundTaskId) launched.add(tur.backgroundTaskId);
+      else if (tur.isAsync && tur.agentId) {
+        launched.add(tur.agentId);
+        ended.delete(tur.agentId);
+        for (const c of r.message?.content ?? []) if (c && nameOfUse.has(c.tool_use_id ?? "")) idOfName.set(nameOfUse.get(c.tool_use_id), tur.agentId);
+      }
+    }
+    if (r.type !== "assistant") continue;
+    for (const x of r.message?.content ?? []) {
+      if (x?.type !== "tool_use") continue;
+      const inp = x.input ?? {};
+      if (x.name === "TaskStop" || x.name === "KillShell") { const id = inp.task_id || inp.shell_id; if (id) ended.add(id); }
+      else if (x.name === "Agent" && inp.name) nameOfUse.set(x.id ?? "", String(inp.name));
+      else if (x.name === "SendMessage" && ms >= sinceMs) { // a finished subagent spoken to again runs until its next end
+        const id = idOfName.get(String(inp.to)) || String(inp.to ?? "");
+        if (launched.has(id)) ended.delete(id);
+      }
+    }
+  }
+  const ids = [...launched].filter((k) => !ended.has(k));
+  pendingSeen.set(session, { key, ids });
+  return ids;
+}
+
 /** Herdr says «working» only because background work (a subagent, a shell) is alive, and the main turn is closed:
  * the hire takes a message now (#400 for needs-you; for delivery, toolkit#375 fila 9: pets, 8 Dec, waited 15 min
  * behind day-old background agents). `row` is its hc ls row or hc get. */
@@ -340,7 +393,8 @@ export function stateOf(g, screenOf, trOf) {
   if (isMute(g)) return { state: muteState(g, String(g.title ?? "").startsWith("✳") ? screenOf() : null), seq: `m${trOf().mtime}`, mute: true, ours };
   let state = st?.state ?? "idle";
   if (ours) state = "done"; // the mark sits on a finished turn
-  else if (state === "working" && g.records?.length && trOf().closed) state = "done"; // only background work is left (#400)
+  // only background work is left (#400); hc gives records as an object keyed by id, never an array
+  else if (state === "working" && Object.keys(g.records ?? {}).length && trOf().closed) state = "done";
   return { state, seq: String(g.turn ?? ""), mute: false, ours };
 }
 

@@ -247,3 +247,10 @@ test("toolkit#375 fila 9: a turn still open waits, background work or not", () =
   assert.equal(r.did, "queued");
   assert.ok(!h.sent.some(([t, text]) => t === f.terminal && /later/.test(text)));
 });
+
+test("toolkit#375, 10 Dec: hc's records are an object keyed by id; a closed turn behind them is done, not working", () => {
+  const g = { status: { state: "working", app: "claude-code" }, turn: 59, records: { tA: { state: "working" }, tB: { state: "working" } } };
+  assert.equal(att.stateOf(g, () => null, () => ({ closed: true, mtime: 1 })).state, "done");
+  assert.equal(att.stateOf(g, () => null, () => ({ closed: false, mtime: 1 })).state, "working");
+  assert.equal(att.stateOf({ ...g, records: {} }, () => null, () => ({ closed: true, mtime: 1 })).state, "working", "no background: its own turn");
+});
