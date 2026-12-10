@@ -1,0 +1,73 @@
+// toolkit#375 · A box with Herdr's core and no app (a server whose terminals show in another machine's app): `hire
+// setup` installs the command without mods, and a hire sleeps with its terminal closed (no card to leave) and wakes by
+// its session. Before 0.4.13 setup refused, and a sleep there marked it asleep with its Claude still running.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { freshHome, herdrPlus } from "./herdr-plus.mjs";
+
+const root = freshHome();
+fs.rmSync(process.env.HERDR_APP_HOME, { recursive: true, force: true });
+process.env.HOME = path.join(root, "home"); // the command goes to ~/.local/bin: a test never writes the real one
+const A = await import("../../cli/actions.mjs");
+const store = await import("../../cli/store.mjs");
+const get = (n) => store.load().hires[n];
+
+function coreBox({ appAnswers = false } = {}) {
+  const h = herdrPlus();
+  const inner = h.sys.exec;
+  h.sys.exec = (cmd, args, opts) => (cmd === "herdr-app" && !appAnswers ? { code: 127, stdout: "", stderr: "spawnSync herdr-app ENOENT" } : inner(cmd, args, opts));
+  return h;
+}
+
+function ask(h, name, opts) {
+  const f = get(name);
+  process.env.HIRE_NAME = name; process.env.HC_TERMINAL_ID = f.terminal;
+  try { return A.sleepRequest(h.sys, opts); } finally { delete process.env.HIRE_NAME; delete process.env.HC_TERMINAL_ID; }
+}
+
+test("setup on a core-only box installs the command and records itself in the store, without making an app folder", () => {
+  const h = coreBox();
+  assert.equal(A.coreOnly(), true);
+  assert.equal(A.setup(h.sys, { quiet: true }), true);
+  assert.ok(fs.existsSync(path.join(process.env.HOME, ".local", "bin", "hire")));
+  assert.equal(A.installedVersion().version, A.version());
+  assert.equal(A.installedVersion().coreOnly, true);
+  assert.equal(A.setupIntact(), true);
+  assert.equal(fs.existsSync(process.env.HERDR_APP_HOME), false, "no app folder: it would make the box look like it has the app");
+});
+
+test("a hire there sleeps with its terminal closed (no card to leave) and wakes by its session", () => {
+  const h = coreBox();
+  const f = A.create(h.sys, { name: "seo", dir: root });
+  ask(h, "seo", { now: true });
+  h.idle(f.terminal, 1);
+  A.tick(h.sys);
+  const s = get("seo");
+  assert.equal(s.state, "asleep");
+  assert.equal(s.terminal, null);
+  assert.equal(h.terminals[f.terminal], undefined, "its Claude does not keep running");
+  assert.equal(fs.readFileSync(path.join(process.env.HIRES_HOME, "screens", "seo.txt"), "utf8"), "the last screen\n");
+  assert.equal(fs.existsSync(process.env.HERDR_APP_HOME), false);
+
+  const r = A.tell(h.sys, "seo", "hola", { from: "ana" });
+  assert.equal(r.did, "woke");
+  const w = get("seo");
+  assert.ok(h.terminals[w.terminal].argv.includes("--resume") && h.terminals[w.terminal].argv.includes(f.session));
+  A.forget(h.sys, "seo");
+});
+
+test("with an app that doesn't answer, it stays awake and keeps its terminal (the next tick tries again)", () => {
+  fs.mkdirSync(process.env.HERDR_APP_HOME, { recursive: true });
+  try {
+    const h = coreBox();
+    const f = A.create(h.sys, { name: "pm", dir: root });
+    ask(h, "pm", { now: true });
+    h.idle(f.terminal, 1);
+    A.tick(h.sys);
+    assert.equal(get("pm").state, "awake");
+    assert.ok(h.terminals[f.terminal], "not killed while the app is down");
+    A.forget(h.sys, "pm");
+  } finally { fs.rmSync(process.env.HERDR_APP_HOME, { recursive: true, force: true }); }
+});
