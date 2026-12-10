@@ -55,7 +55,7 @@ export function faces(name) {
     const svg = R.faceSvg(name, mood);
     let had = null;
     try { had = fs.readFileSync(file, "utf8"); } catch { /* not drawn yet */ }
-    if (had !== svg) store.writeAtomic(file, svg); // a new face style replaces the old drawing
+    if (had !== svg && !coreOnly()) store.writeAtomic(file, svg); // a new face style replaces the old drawing; no app here, no drawing
     out[mood] = file;
     out[`${mood}Rel`] = path.relative(store.appHome(), file);
   }
@@ -64,7 +64,7 @@ export function faces(name) {
   const brightSvg = R.faceSvg(name, "asleep").replace(' opacity="0.7"', "");
   let had = null;
   try { had = fs.readFileSync(bright, "utf8"); } catch { /* not drawn yet */ }
-  if (had !== brightSvg) store.writeAtomic(bright, brightSvg);
+  if (had !== brightSvg && !coreOnly()) store.writeAtomic(bright, brightSvg);
   out.brightRel = path.relative(store.appHome(), bright);
   return out;
 }
@@ -86,7 +86,7 @@ export function scenes(name, about = "") {
   const dir = path.join(store.appHome(), "data", "hires", "scenes");
   const tag = crypto.createHash("sha1").update(sc.svg).digest("hex").slice(0, 8);
   const file = path.join(dir, `${name}-${tag}.svg`);
-  if (!fs.existsSync(file)) {
+  if (!fs.existsSync(file) && !coreOnly()) {
     store.writeAtomic(file, sc.svg);
     for (const old of fs.readdirSync(dir)) if (old !== path.basename(file) && (old === `${name}.svg` || new RegExp(`^${name}-[0-9a-f]{8}\\.svg$`).test(old))) fs.rmSync(path.join(dir, old), { force: true });
   }
@@ -288,8 +288,21 @@ export function doSleep(sys, name) {
   const f = need(store.load(), name);
   const place = f.terminal ? H.placeOf(sys, f.terminal) : null;
   if (!place) {
-    store.update((d) => Object.assign(d.hires[name], { state: "asleep", card: null, terminal: null, sleptAt: new Date().toISOString() }));
-    log(`${name}: asleep (its terminal was not on screen, no card)`);
+    // its terminal still runs (a core-only box has no screen to put a card on, or it was parked): it goes, or "asleep"
+    // would leave its Claude running. With an app that didn't answer, it stays awake and the next tick tries again.
+    const live = f.terminal ? H.hcGet(sys, f.terminal) : null;
+    if (live && !coreOnly() && H.appLs(sys) == null) {
+      store.update((d) => Object.assign(d.hires[name], { state: "awake", lastError: "no card: the Herdr app didn't answer" }));
+      log(`${name}: stays awake, the Herdr app didn't answer`);
+      return null;
+    }
+    if (live) {
+      const screen = sys.exec("hc", ["read", f.terminal, "--lines", "0"]);
+      if (screen.code === 0) store.writeAtomic(path.join(store.paths().screens, `${name}.txt`), screen.stdout);
+      H.killTerminal(sys, f.terminal);
+    }
+    store.update((d) => Object.assign(d.hires[name], { state: "asleep", card: null, terminal: null, sleptAt: new Date().toISOString(), lastError: null, sleepNow: false }));
+    log(live ? `${name}: asleep, no screen here for its card (its terminal is gone)` : `${name}: asleep (its terminal was not on screen, no card)`);
     return null;
   }
   const screen = sys.exec("hc", ["read", f.terminal, "--lines", "0"]);
@@ -432,9 +445,33 @@ export function tick(sys, now = new Date()) {
 }
 
 // ── install ──
+/** A box with Herdr's core and no app (a server reached from another machine's app): no card, no sidebar, no faces.
+ * Its terminals show in the app of the machine connected to it; the engine sleeps and wakes them the same. */
+export const coreOnly = () => !fs.existsSync(store.appHome());
+
+/** Where setup records what it installed: in the app's data, or in the store on a core-only box. */
+const installedFile = () => (coreOnly() ? path.join(store.paths().home, "cli.json") : path.join(store.appHome(), "data", "hires", "cli.json"));
+
+function writeShims() {
+  fs.mkdirSync(path.dirname(SHIM), { recursive: true });
+  store.writeAtomic(SHIM, `#!/bin/sh\nexec "${nodePath()}" "${CLI}" "$@"\n`);
+  fs.chmodSync(SHIM, 0o755);
+  // its old name stays as an alias: a hire hired before 0.2 remembers `familiar` from its own conversation
+  const alias = path.join(path.dirname(SHIM), "familiar");
+  store.writeAtomic(alias, `#!/bin/sh\nexec "${nodePath()}" "${CLI}" "$@"\n`);
+  fs.chmodSync(alias, 0o755);
+}
+
 export function setup(sys, { quiet = false } = {}) {
   const app = store.appHome();
-  if (!fs.existsSync(app)) throw new Oops(`hire: no Herdr app folder at ${app} (install Herdr from https://herdr.dev, or set HERDR_APP_HOME)`);
+  if (coreOnly()) {
+    if (!H.hcLs(sys)) throw new Oops(`hire: no Herdr here (no app folder at ${app}, and hc doesn't answer): install Herdr from https://herdr.dev, or set HERDR_APP_HOME`);
+    writeShims();
+    store.writeAtomic(installedFile(), JSON.stringify({ node: nodePath(), cli: CLI, home: store.paths().home, version: version(), coreOnly: true }, null, 2));
+    if (!quiet) for (const l of [`core-only box (no Herdr app at ${app}): no card or sidebar; its terminals show in the app of a machine connected to it`,
+      `command  → ${SHIM}${cliRef() === "hire" ? "" : " (not on your PATH: add ~/.local/bin, or call it with node)"}`]) console.log(l);
+    return true;
+  }
   // before 0.2 this was herdr-familiars: its card and faces go (the command stays as an alias); the store moves in store.homeDir()
   for (const old of [path.join(app, "mods", "familiar-card"), path.join(app, "data", "familiars"), path.join(app, "data", "familiar-card")])
     fs.rmSync(old, { recursive: true, force: true });
@@ -445,14 +482,8 @@ export function setup(sys, { quiet = false } = {}) {
     for (const file of fs.readdirSync(src)) fs.copyFileSync(path.join(src, file), path.join(to, file));
   }
   const dst = path.join(app, "mods", CARD_MOD);
-  store.writeAtomic(path.join(app, "data", "hires", "cli.json"), JSON.stringify({ node: nodePath(), cli: CLI, home: store.paths().home, version: version() }, null, 2));
-  fs.mkdirSync(path.dirname(SHIM), { recursive: true });
-  store.writeAtomic(SHIM, `#!/bin/sh\nexec "${nodePath()}" "${CLI}" "$@"\n`);
-  fs.chmodSync(SHIM, 0o755);
-  // its old name stays as an alias: a hire hired before 0.2 remembers `familiar` from its own conversation
-  const alias = path.join(path.dirname(SHIM), "familiar");
-  store.writeAtomic(alias, `#!/bin/sh\nexec "${nodePath()}" "${CLI}" "$@"\n`);
-  fs.chmodSync(alias, 0o755);
+  store.writeAtomic(installedFile(), JSON.stringify({ node: nodePath(), cli: CLI, home: store.paths().home, version: version() }, null, 2));
+  writeShims();
   const check = sys.exec("herdr-app", ["check", dst], { timeout: 60_000 });
   const check2 = sys.exec("herdr-app", ["check", path.join(app, "mods", ROSTER_MOD)], { timeout: 60_000 });
   const verdict = (c) => (c.code === 0 ? "check passed" : `check FAILED: ${(c.stderr || c.stdout).trim()}`);
@@ -485,7 +516,7 @@ export function version() {
 
 export function installedVersion() {
   try {
-    return JSON.parse(fs.readFileSync(path.join(store.appHome(), "data", "hires", "cli.json"), "utf8"));
+    return JSON.parse(fs.readFileSync(installedFile(), "utf8"));
   } catch { return null; }
 }
 
@@ -507,5 +538,6 @@ export function mayInstall(inst, own = version()) {
  * while cli.json still names this version. */
 export function setupIntact() {
   const app = store.appHome();
+  if (coreOnly()) return fs.existsSync(SHIM);
   return [CARD_MOD, ROSTER_MOD].every((m) => fs.existsSync(path.join(app, "mods", m, "main.js"))) && fs.existsSync(SHIM);
 }
