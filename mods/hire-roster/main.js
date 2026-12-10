@@ -93,7 +93,7 @@ export default class HireRoster extends View {
       try {
         const r = await exec(this.cli.node, [this.cli.cli, "new", name, "--about", about, ...(dir ? ["--dir", dir] : [])], { timeout: 90000 });
         if (r.code !== 0) throw new Error((r.stderr || r.stdout || "couldn't hire it").trim().split("\n").pop());
-        this.form = false; this.nameIn.set_value(""); this.aboutIn.set_value(""); this.nameIn.blur(); this.aboutIn.blur();
+        this.form = false; this.nameIn.set_value(""); this.aboutIn.set_value(""); // the form closes: its boxes go with it (InputState has no blur)
         await this.read(cx);
         const h = (this.hires ?? []).find((x) => x.name === name);
         if (h) this.show(h); // you watch it say hello
