@@ -122,7 +122,7 @@ export function readRows(rows, { machine = [] } = {}) {
 // 4 Upgrade your plan. Credits and upgrade cost money: they are the person's, never the daemon's.
 const LIMIT = /You[’']ve hit your (?:[\w-]+ )?limit\s*·\s*resets\s+([^(\n]+?)\s*\(([^)\n]+)\)/gi;
 const LIMIT_STOP = /^\s*(❯\s*)?(\d)\.\s+Stop and wait\b(.*)$/m;
-const LIMIT_END = /Enter to confirm[^\n]*\s*$/;
+const LIMIT_END = /enter to confirm[^\n]*\s*$/i; // «Enter…» or, since Claude Code 2.1.34x, «enter to confirm · esc to cancel»
 const LIMIT_WHEN = /^(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([ap]m)$/i;
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 

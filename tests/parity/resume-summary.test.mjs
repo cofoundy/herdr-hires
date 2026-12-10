@@ -35,6 +35,12 @@ test("the real screen is recognized; option found by its text; anything else is 
   assert.deepEqual(W.resumeScreen(moved), { option: "1", cursor: false });
 });
 
+test("the screen of 2026-12-10, its footer in lowercase («enter to confirm · esc to cancel»), is the same question", () => {
+  const fx2 = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "resume-summary-2.txt"), "utf8");
+  assert.deepEqual(W.resumeScreen(fx2), { option: "1", cursor: true }); // cfo stayed 6 h at this question, unanswered
+  assert.equal(W.resumeScreen(fx2 + "\n❯ hola"), null);
+});
+
 test("waking into the question: the summary is chosen once, then the message is delivered", () => {
   const h = withKeys(herdrPlus(), (t) => { h.screens[t] = "❯ \n"; h.idle(t, 4); });
   A.create(h.sys, { name: "rs1", dir: root });

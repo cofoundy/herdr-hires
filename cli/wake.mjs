@@ -196,7 +196,7 @@ export function resumeScreen(text) {
   if (!m) return null;
   const menu = tail.slice(m.index);
   const op = menu.match(RESUME_SUMMARY);
-  if (!op || !/Enter to confirm[^\n]*\s*$/.test(menu)) return null;
+  if (!op || !/enter to confirm[^\n]*\s*$/i.test(menu)) return null; // «Enter to confirm» or, since 2.1.34x, «enter to confirm»
   return { option: op[2], cursor: Boolean(op[1]) };
 }
 
