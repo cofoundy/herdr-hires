@@ -132,3 +132,17 @@ test("toolkit#375 fila 10: hire notify shows a system notification on each platf
   try { S.notify(sys("linux"), "x"); assert.deepEqual(calls.at(-1), ["notify-send", "Acme", "x"], "notify_title"); }
   finally { const c = store.config(); delete c.notify_title; store.saveConfig(c); }
 });
+
+test("toolkit#375: notify_via sends the notice through the box's own command (the person may be at another machine; a server has no screen), and falls back to the system one if it fails", () => {
+  const calls = [];
+  let viaRc = 0;
+  const sys = { platform: "linux", exec: (cmd, args) => { calls.push([cmd, ...args]); return { code: cmd === "relay" ? viaRc : 0, stdout: "", stderr: "" }; } };
+  store.saveConfig({ ...store.config(), notify_via: ["relay", "--to", "mac"] });
+  try {
+    assert.ok(S.notify(sys, "seo · a question\nopen"));
+    assert.deepEqual(calls, [["relay", "--to", "mac", "seo · a question open"]], "only the command: no second notice here");
+    viaRc = 1;
+    assert.ok(S.notify(sys, "again"));
+    assert.deepEqual(calls.slice(1), [["relay", "--to", "mac", "again"], ["notify-send", "hire", "again"]]);
+  } finally { const c = store.config(); delete c.notify_via; store.saveConfig(c); }
+});

@@ -268,6 +268,12 @@ export function notify(sys, text, opts = {}) {
   const title = String(o.title || (typeof cfgTitle === "string" && cfgTitle) || "hire");
   const msg = String(text ?? "").replace(/\s+/g, " ").trim();
   if (!msg) return false;
+  // `hire set --global notify_via='["cmd","arg"]'`: whoever runs the box decides where a notice goes (the person may
+  // be at another machine; a server has no screen). The text goes last. If it fails, the system notification.
+  const via = store.config().notify_via;
+  if (Array.isArray(via) && via.length && via.every((x) => typeof x === "string")) {
+    if (ok(sys.exec(via[0], [...via.slice(1), msg], { timeout: 30_000 }))) return true;
+  }
   if (platform === "darwin") {
     const q = (s) => `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
     return ok(sys.exec("osascript", ["-e", `display notification ${q(msg)} with title ${q(title)}`], { timeout: 10_000 }));
