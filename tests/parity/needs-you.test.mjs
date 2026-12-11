@@ -82,6 +82,20 @@ test("toolkit#375: a turn its person stopped with Esc is closed, not «working»
     "a person's own words are not the marker");
 });
 
+test("toolkit#375: the Stop hooks' rows after a finished turn don't open it again", () => {
+  // ros-miranda, 11 Dec (Claude Code 2.1.34x): end_turn, the session's metadata rows, its Stop hook's result, the summary
+  const hook = (type, hookEvent = "Stop") => ({ type: "attachment", attachment: { type, hookName: hookEvent, hookEvent } });
+  const ended = [said("Tu turno: ¿lanzo los agentes?"), { type: "custom-title" }, { type: "bridge-session" },
+    { type: "api-request-route" }, hook("hook_success"), { type: "system", subtype: "stop_hook_summary" }];
+  assert.equal(att.readRows(ended).closed, true);
+  assert.equal(att.readRows([said("Done."), hook("hook_cancelled"), hook("hook_success")]).closed, true);
+  assert.equal(att.readRows([...ended, wrote("sí, lánzalos")]).closed, false, "its person wrote after it");
+  assert.equal(att.readRows([said("calling a tool", "tool_use"), hook("hook_success", "PostToolUse")]).closed, false,
+    "another event's hook is mid-turn");
+  assert.equal(att.readRows([said("Done."), hook("hook_success", "SessionStart")]).closed, false, "a SessionStart hook can be a compaction mid-turn");
+  assert.equal(att.readRows([said("Done."), hook("hook_blocking_error")]).closed, false, "a Stop hook that blocks: the turn goes on");
+});
+
 test("toolkit#375 fila 9: a hire whose turn ends with a question shows in «Needs you», ❓ first in its tab, and lets go when its person writes", () => {
   const { h, f } = fresh("scout");
   transcript(f.session, [said("The build is green.\n\nYour turn: approve the deploy to prod")]);

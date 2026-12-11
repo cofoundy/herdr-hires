@@ -87,6 +87,7 @@ const textOf = (c) => typeof c === "string" ? c : (Array.isArray(c) ? c.filter((
 const IDLE_COMPACT = /^Compacted while idle\b/;
 // what Claude Code writes as a user row when its person presses Esc: the turn stopped there, at an empty prompt
 const INTERRUPTED = /^\[Request interrupted by user( for tool use)?\]$/;
+const STOP_HOOK_DONE = new Set(["hook_success", "hook_cancelled"]);
 
 export function readRows(rows, { machine = [] } = {}) {
   const isMachine = (t) => [...MACHINE, ...machine].some((p) => t.trimStart().startsWith(p));
@@ -110,6 +111,10 @@ export function readRows(rows, { machine = [] } = {}) {
     if (ty === "system" && IDLE_COMPACT.test(String(rows[i]?.content ?? ""))) { closed = true; break; }
     // comercial, 9 Dec: its person closed a WhatsApp dialog with Esc; 1 h of messages waited behind 4-hour-old teammates
     if (ty === "user" && INTERRUPTED.test(textOf(rows[i]?.message?.content).trim())) { closed = true; break; }
+    // Claude Code writes its Stop hooks' result after the turn's last answer (`hook_success` / `hook_cancelled`, event
+    // Stop): they ran because the turn ended, so they don't open it (ros-miranda, 11 Dec: 47 min «working» behind
+    // day-old teammates, a «Tu turno» question on its screen). A Stop hook that blocks has the turn go on: its rows follow.
+    if (ty === "attachment" && STOP_HOOK_DONE.has(rows[i]?.attachment?.type) && rows[i]?.attachment?.hookEvent === "Stop") continue;
     if (ty === "user" || ty === "attachment" || ty === "queue-operation") break;
     if (ty === "assistant") { closed = ["end_turn", "stop_sequence"].includes(rows[i].message?.stop_reason); break; }
   }
