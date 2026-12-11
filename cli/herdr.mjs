@@ -6,8 +6,14 @@ import os from "node:os";
 
 export const realSys = {
   exec(cmd, args, opts = {}) {
-    const r = spawnSync(cmd, args, { encoding: "utf8", timeout: opts.timeout ?? 15000, env: opts.env ?? process.env });
-    return { code: r.status ?? (r.error ? 127 : 1), stdout: r.stdout ?? "", stderr: r.stderr ?? (r.error ? String(r.error.message) : "") };
+    const timeout = opts.timeout ?? 15000;
+    const r = spawnSync(cmd, args, { encoding: "utf8", timeout, env: opts.env ?? process.env });
+    // a command cut by its timeout comes back with status null, its partial output and r.error: say so, or the caller
+    // only sees «exit 127» with nothing written (toolkit#375, 10 Dec: 15 before_sleep gates over 60 s read as that)
+    const timedOut = r.error?.code === "ETIMEDOUT";
+    const why = !r.error ? "" : timedOut ? `${cmd}: timed out after ${timeout / 1000} s` : String(r.error.message);
+    return { code: r.status ?? (r.error ? 127 : 1), stdout: r.stdout ?? "", stderr: [r.stderr ?? "", why].filter(Boolean).join("\n"),
+      ...(timedOut ? { timedOut } : {}) };
   },
   sleep(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); },
 };
