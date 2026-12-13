@@ -90,6 +90,11 @@ Config (`~/.local/state/herdr-hires/config.json`), one key per line:
 - `place_cmd`: a command run with the hire's name; its output is the name of the space it wakes in (found, or made).
 - `sign`: the tab's sign while asleep, `{"lang": "en"|"es", "template": "💤 {name}{wakes}", "wakes": " · wakes {when}"}` ({tab} = the tab's own name).
 - `debounce_s`: seconds a sleeping hire waits after the first message so a burst is one wake (per hire: `debounce`, `adopt --debounce`); 0 = at once.
+- `before_deliver` (per hire or for all): a command run with `sh -c` right before the waiting messages are typed into a hire, so a
+  hire that was busy gets one letter about what it still has to read, not one per message. It gets `{"hire","session","now","messages":
+  [{"id","from","at","text",…}]}` on stdin and may print `{"read":[ids],"letters":[{"ids":[ids],"text":"…"}]}`: `read` is never typed (and wakes
+  nobody), a letter stands for the messages it names, the rest go as they are. No output, an error, an answer with an unknown or
+  repeated id, or 15 s without one: every message goes as it is. Hires attached with `--external` don't use it.
 - `alarm_note`: the line, with `{list}`, that tells a hire woken by an alarm which alarms are still set (a plain hire gets it only with this key).
 - `face_cmd`: draws each hire's face in spacebar's sidebar; run with `sh -c`, with `HIRE_NAME_OF` and `HIRE_STATE` (needs_you, blocked, working, waking, awake, falling, asleep, stopped); it prints a path or an svg. Without it, the engine's cubes. The labels follow `sign.lang`.
 - `listens_file` (default `listens.jsonl` in the store), `after_write` (run with `sh -c` after each write, e.g. a sync), `machine` (this box's name in it; default the hostname), `listen_days` (default 21), `wait_note` (`{for} {how}{why}.{last}`).

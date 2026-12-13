@@ -5,6 +5,8 @@
 //             `debounce`, else config `debounce_s`; 0 = wake at once, as before). An urgent message skips it.
 //   hold      `tell --hold-if-focused S`: if the hire's tab is on screen, the person may be answering already: first a
 //             notification, and the message is typed in S seconds later.
+//   before_deliver  a command that sees the queue right before it is typed: it drops what the hire already read and
+//             joins letters that are about the same thing (batch.mjs).
 import * as store from "./store.mjs";
 import * as R from "./rules.mjs";
 import * as H from "./herdr.mjs";
@@ -15,6 +17,7 @@ import * as attention from "./attention.mjs";
 import * as A from "./actions.mjs";
 import { Oops } from "./oops.mjs";
 import * as X from "./external.mjs";
+import * as B from "./batch.mjs";
 
 export function debounceOf(f, cfg = store.config()) {
   const v = Number(f.debounce ?? cfg.debounce_s ?? 0);
@@ -38,15 +41,29 @@ export function compose(f, msgs, { wake = false, now = new Date(), cfg = store.c
   return R.oneLine([text, note].filter(Boolean).join(" "), max);
 }
 
-/** Type the messages into the hire's terminal. → true if they arrived (then they move to sent/ with where they went) */
+/** Type the messages into the hire's terminal. → true if they arrived (then they move to sent/ with where they went),
+ * "read" if it had read them all and there was nothing to type, false to try again in the next pass */
 export function deliverNow(sys, f, all, { wake = false, reported = true, turn = null, now = new Date() } = {}) {
-  // a burst longer than one delivery is never cut and marked delivered: the first ones go now, the rest stay waiting
-  let msgs = all;
-  while (msgs.length > 1 && compose(f, msgs, { wake, now, max: Infinity }).length > MAX_TYPED) msgs = msgs.slice(0, -1);
-  const text = compose(f, msgs, { wake, now });
-  if (text) {
+  const dialog = () => { // asked before the hook too: a dialog left open all day must not run it on every pass
     const screen = RD.readScreen(sys, f.terminal);
-    if (screen != null && RD.DIALOG.test(screen.slice(-3000))) { A.log(`${f.name}: a dialog is open, not typing over it`); return false; }
+    if (screen == null || !RD.DIALOG.test(screen.slice(-3000))) return false;
+    A.log(`${f.name}: a dialog is open, not typing over it`);
+    return true;
+  };
+  const hooked = all.length > 0 && Boolean(B.beforeDeliverCmd(f));
+  if (hooked && dialog()) return false;
+  const { letters, read } = B.plan(sys, f, all, { now });
+  B.dropRead(f, read);
+  if (all.length && !letters.length) return "read";
+  if (!wake && read.length && !B.anyDue(letters.flatMap((l) => l.of), now)) return false; // what's left waits for its opening
+  // a burst longer than one delivery is never cut and marked delivered: the first ones go now, the rest stay waiting
+  let go = letters;
+  const typed = (max) => compose(f, go.map((l) => l.msg), { wake, now, max });
+  while (go.length > 1 && typed(Infinity).length > MAX_TYPED) go = go.slice(0, -1);
+  const msgs = go.flatMap((l) => l.of);
+  const text = typed(MAX_TYPED);
+  if (text) {
+    if (dialog()) return false;
     // `--if idle` when hc reports the status: a turn that started since we looked is never cut. hc's `--if` knows only
     // idle and working, so a turn that ended unseen ("done", just as quiet) goes without: with `--if idle` hc refused it
     // on every pass (measured 2026-12-04, t1qd). A mute terminal has no status to compare: its screen said ready.
@@ -64,6 +81,15 @@ export function deliverNow(sys, f, all, { wake = false, reported = true, turn = 
   store.done(msgs, { terminal: f.terminal, seq: turn });
   A.log(`${f.name}: delivered ${msgs.length} message(s) to ${f.terminal}`);
   return true;
+}
+
+/** Ask before_deliver ahead of a wake or a notice: what it had read leaves the queue. → false when nothing is left to
+ * take to it now. */
+function unread(sys, f, msgs, now) {
+  if (!B.beforeDeliverCmd(f)) return true;
+  const { letters, read } = B.plan(sys, f, msgs, { now });
+  B.dropRead(f, read);
+  return !read.length || B.anyDue(letters.flatMap((l) => l.of), now);
 }
 
 /** Get the waiting messages to a hire now if it can take them: deliver, wake, or leave them for the next pass. */
@@ -94,6 +120,7 @@ export function reachHire(sys, name, now = new Date()) {
     const first = Date.parse(msgs[0].at);
     const wait = debounceOf(f);
     if (wait && !msgs.some((m) => m.urgent) && now - first < wait * 1000) return { name, did: "queued", state: "debounce" };
+    if (!unread(sys, f, msgs, now)) return { name, did: "nothing" }; // it had read it all: no wake for that
     if (!A.claimWake(name, now.getTime())) return { name, did: "queued", state: "waking" };
     try {
       return { name, did: "woke", terminal: A.wake(sys, name, { claimed: true }) };
@@ -108,6 +135,7 @@ export function reachHire(sys, name, now = new Date()) {
   if (held.length) {
     const noticed = held.filter((m) => m.noticedAt);
     if (!noticed.length && f.tab && H.tabInFront(sys, f.tab)) {
+      if (!unread(sys, f, msgs, now)) return { name, did: "nothing" };
       notify(sys, `💬 ${f.name} · ${R.oneLine(held[0].text, 160)}`);
       store.mark(held, { noticedAt: now.toISOString() });
       A.log(`${f.name}: on screen, a notice first; delivered in ${Math.max(...held.map((m) => Number(m.hold)))} s`);
@@ -116,5 +144,6 @@ export function reachHire(sys, name, now = new Date()) {
     if (noticed.some((m) => now - Date.parse(m.noticedAt) < Number(m.hold) * 1000)) return { name, did: "queued", state: "held" };
   }
   const ok = deliverNow(sys, f, msgs, { reported: look ? look.reported : true, turn: look?.turn ?? ls?.[f.terminal]?.turn ?? null, now });
+  if (ok === "read") return { name, did: "nothing" };
   return ok ? { name, did: "delivered", terminal: f.terminal } : { name, did: "queued", state: "retry" };
 }

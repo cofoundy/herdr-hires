@@ -7,7 +7,7 @@ import os from "node:os";
 export const realSys = {
   exec(cmd, args, opts = {}) {
     const timeout = opts.timeout ?? 15000;
-    const r = spawnSync(cmd, args, { encoding: "utf8", timeout, env: opts.env ?? process.env });
+    const r = spawnSync(cmd, args, { encoding: "utf8", timeout, env: opts.env ?? process.env, ...(opts.input != null ? { input: opts.input } : {}) });
     // a command cut by its timeout comes back with status null, its partial output and r.error: say so, or the caller
     // only sees «exit 127» with nothing written (toolkit#375, 10 Dec: 15 before_sleep gates over 60 s read as that)
     const timedOut = r.error?.code === "ETIMEDOUT";
