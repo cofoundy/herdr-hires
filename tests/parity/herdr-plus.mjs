@@ -65,7 +65,7 @@ export function herdrPlus() {
     if (cmd === "osascript" || cmd === "notify-send") { h.calls.push([cmd, ...args]); h.notes.push(args.join(" ")); return { code: 0, stdout: "", stderr: "" }; }
     if (cmd === "ps") { const pid = Number(args.at(-1)); return h.alive.has(pid) ? { code: 0, stdout: "Thu Dec  4 10:00:00 2026\n", stderr: "" } : { code: 1, stdout: "", stderr: "" }; }
     if (cmd === "pgrep") return h.pgrep ? { code: 0, stdout: `${h.pgrep}\n`, stderr: "" } : { code: 1, stdout: "", stderr: "" };
-    if (cmd === "/bin/sh") { const r = spawnSync(cmd, args, { encoding: "utf8" }); return { code: r.status ?? 1, stdout: r.stdout ?? "", stderr: r.stderr ?? "" }; }
+    if (cmd === "/bin/sh") { const r = spawnSync(cmd, args, { encoding: "utf8", ...(opts?.input != null ? { input: opts.input } : {}) }); return { code: r.status ?? 1, stdout: r.stdout ?? "", stderr: r.stderr ?? "" }; }
     return inner(cmd, args, opts);
   };
   /** A terminal someone else started (the bus, a person): argv as given, in a space and tab of its own. */

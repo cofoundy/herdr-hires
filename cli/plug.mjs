@@ -96,11 +96,12 @@ export function release(sys, name) {
 
 // The keys `hire set` knows. Per hire (on its record; the daemon reads the record first, then config.json) and global
 // (config.json). A dotted key sets inside an object (`sign.lang=es`); only the listed sub-keys exist.
-export const HIRE_KEYS = { idle_sleep: null, before_sleep: null, debounce: null, group: null, plain: null, about: null, dir: null };
+export const HIRE_KEYS = { idle_sleep: null, before_sleep: null, before_deliver: null, debounce: null, group: null, plain: null, about: null, dir: null };
 export const GLOBAL_KEYS = {
   place_cmd: null, sign: ["lang", "template", "wakes"], debounce_s: null, alarm_note: null, idle_sleep: null, before_sleep: null,
   attend: null, limit_reply: null, machine_prefixes: null, notify_title: null, stuck_remind_min: null, repair: null, face_cmd: null,
   listens_file: null, after_write: null, machine: null, listen_days: null, wait_note: null, faces: null, notify_via: null,
+  before_deliver: null,
 };
 
 /** "3" → 3, "true" → true, '{"lang":"es"}' → object, "" → delete, anything else → the string. */
