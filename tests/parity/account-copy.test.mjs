@@ -98,3 +98,33 @@ test("waking into the account dialog: never typed, named as the reason at once; 
   assert.equal(store.waiting("cp4").length, 0);
   A.forget(h.sys, "cp4");
 });
+
+/** Claude Code 2.1.347: no fork_inherit row; `session-owner` rows name the account (measured 2026-12-14). */
+function owned(to, account, from = null) {
+  const rows = [{ type: "session-owner", accountUuid: account, organizationUuid: "o", via: "login", sessionId: to },
+    { type: "api-request-route", provider: "anthropic", credential: "login", sessionId: to },
+    { type: "user", sessionId: to, message: { role: "user", content: "hola" }, ...(from ? { forkedFrom: { sessionId: from, messageUuid: "m1" } } : {}) }];
+  const f = path.join(dir, `${to}.jsonl`);
+  fs.writeFileSync(f, rows.map((r) => JSON.stringify(r) + "\n").join(""));
+  clock += 60_000;
+  fs.utimesSync(f, clock / 1000, clock / 1000);
+}
+
+test("2.1.347: a fork owned by another account is followed; one of the same account, or whose origin's owner is unknown, is not", () => {
+  const h = herdrPlus();
+  A.create(h.sys, { name: "cp5", dir: root });
+  store.update((d) => { d.hires.cp5.session = sid(40); });
+  owned(sid(40), "account-a");
+  owned(sid(41), "account-a", sid(40)); // /branch
+  CP.follow(h.sys, path.dirname(dir));
+  assert.equal(get("cp5").session, sid(40));
+  owned(sid(42), "account-b", sid(40)); // «Copy to … and continue»
+  owned(sid(43), "account-a", sid(40)); // a later branch doesn't win over the copy
+  CP.follow(h.sys, path.dirname(dir));
+  assert.equal(get("cp5").session, sid(42));
+  owned(sid(44), "account-b", sid(99)); // its origin isn't here
+  store.update((d) => { d.hires.cp5.session = sid(99); });
+  CP.follow(h.sys, path.dirname(dir));
+  assert.equal(get("cp5").session, sid(99));
+  A.forget(h.sys, "cp5");
+});
