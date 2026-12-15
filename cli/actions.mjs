@@ -80,8 +80,11 @@ export function shownFaces(name, db = store.load()) {
 }
 
 /** The room it sleeps in, for its card: drawn once per style, like its faces. */
-export function scenes(name, about = "") {
-  const sc = scene(name, { about });
+export function scenes(name, about = "", db = store.load()) {
+  const icon = db.layerFaces?.[name];
+  let face = null;
+  if (icon && /\.svg$/i.test(icon)) try { face = fs.readFileSync(icon, "utf8"); } catch { /* the layer's file is gone: the engine's cube */ }
+  const sc = scene(name, { about, face });
   // Herdr keeps a picture by its path: a redrawn room gets a new name, and the old drawings of this hire go
   const dir = path.join(store.appHome(), "data", "hires", "scenes");
   const tag = crypto.createHash("sha1").update(sc.svg).digest("hex").slice(0, 8);

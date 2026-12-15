@@ -19,7 +19,15 @@ export function roleOf(about = "") {
   return "shelf";
 }
 
-export function scene(name, { night = true, unit = 26, about = "" } = {}) {
+/** The main color of a layer's face (its right side, the third polygon of the cube), or null. */
+export function faceColor(svg) {
+  const fills = [...String(svg ?? "").matchAll(/<polygon[^>]*fill="(#[0-9A-Fa-f]{6})"/g)].map((m) => m[1]);
+  return fills.length >= 3 ? fills[2].toUpperCase() : null;
+}
+
+/** `face`: the SVG a layer shows for this hire (its sidebar avatar); the room then shows that face and its color,
+ * not the engine's cube, so the hire looks the same asleep as in the sidebar. */
+export function scene(name, { night = true, unit = 26, about = "", face: layerFace = null } = {}) {
   const P = (x, y, z) => [(x - y) * C30 * unit, (x + y) * S30 * unit - z * unit];
   const pts = (list) => list.map(([x, y, z]) => P(x, y, z).map((v) => v.toFixed(1)).join(",")).join(" ");
   const poly = (list, fill, extra = "") => `<polygon points="${pts(list)}" fill="${fill}" stroke="${fill}" stroke-width="1.2" stroke-linejoin="round"${extra}/>`;
@@ -80,7 +88,7 @@ export function scene(name, { night = true, unit = 26, about = "" } = {}) {
   if (night) s += poly([[5.9, 0.3, 0.012], [9.0, 0.3, 0.012], [9.6, 3.9, 0.012], [6.5, 3.9, 0.012]], "#C4D4FF", ' opacity="0.07"');
 
   // rug under the hire, in its own color
-  const color = colorOf(name);
+  const color = (layerFace && faceColor(layerFace)) || colorOf(name);
   s += poly([[3.6, 4.6, 0.01], [8.6, 4.6, 0.01], [8.6, 8.9, 0.01], [3.6, 8.9, 0.01]], color, ' opacity="0.16"');
 
   // desk against the right wall, a monitor (off), a lamp (off) and a mug
@@ -148,8 +156,12 @@ export function scene(name, { night = true, unit = 26, about = "" } = {}) {
   // the hire itself: its own face, asleep, sitting on the rug
   const size = unit * 4.4;
   const [hx, hy] = P(6.3, 6.6, 0);
-  const face = faceSvg(name, night ? "asleep" : "awake").replace(' opacity="0.7"', "")
-    .replace('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"', `<svg x="${(hx - size / 2).toFixed(1)}" y="${(hy - size * 0.86).toFixed(1)}" width="${size}" height="${size}"`);
+  const place = `x="${(hx - size / 2).toFixed(1)}" y="${(hy - size * 0.86).toFixed(1)}" width="${size}" height="${size}"`;
+  const face = layerFace
+    ? String(layerFace).replace(/<\?xml[^>]*>\s*/, "").replace(' opacity="0.7"', "")
+      .replace(/<svg\b([^>]*)>/, (m, attrs) => `<svg ${attrs.replace(/\s(?:width|height|x|y)="[^"]*"/g, "").trim()} ${place}>`)
+    : faceSvg(name, night ? "asleep" : "awake").replace(' opacity="0.7"', "")
+      .replace('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"', `<svg ${place}`);
   s += `<ellipse cx="${hx}" cy="${hy - unit * 0.05}" rx="${unit * 1.75}" ry="${unit * 0.7}" fill="#000000" opacity="0.28"/>` + face;
 
   // frame it
