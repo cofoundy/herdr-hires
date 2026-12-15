@@ -153,3 +153,17 @@ test("the list knows who needs you, since when, and the next alarm (for its Prio
   const s = R.rosterView({ name: "cfo", state: "asleep", sleptAt: "2026-12-08T09:00:00", alarms: [{ at: "2026-12-09T09:00:00", text: "x" }] });
   assert.deepEqual([s.needs, s.since, s.nextAt], [false, "2026-12-08T09:00:00", "2026-12-09T09:00:00"]);
 });
+
+test("the room shows the face a layer paints for the hire, in its color, not the engine's cube", async () => {
+  const { scene, faceColor } = await import("../cli/scene.mjs");
+  const layer = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-11 -18 122 122" width="64" height="64"><g class="cuerpo" opacity="0.7">'
+    + '<polygon points="40,27 70,45 40,62 9,45" fill="#71E0B8"/><polygon points="9,45 40,62 40,96 9,78" fill="#218667"/>'
+    + '<polygon points="40,62 70,45 70,78 40,96" fill="#34D399"/></g></svg>';
+  assert.equal(faceColor(layer), "#34D399");
+  const own = scene("evolucion").svg, with_ = scene("evolucion", { face: layer }).svg;
+  assert.ok(with_.includes('class="cuerpo"') && with_.includes("#34D399"), "the layer's face and its color");
+  assert.ok(!with_.includes('opacity="0.7"'), "not dimmed in the room");
+  assert.ok(!/<svg [^>]*width="64"/.test(with_), "placed at the room's size");
+  assert.notEqual(own, with_);
+  assert.equal(scene("evolucion", { face: null }).svg, own, "no layer: the engine's cube, as before");
+});
