@@ -299,13 +299,15 @@ export function doSleep(sys, name) {
       log(`${name}: stays awake, the Herdr app didn't answer`);
       return null;
     }
+    let cardT = null;
     if (live) {
       const screen = sys.exec("hc", ["read", f.terminal, "--lines", "0"]);
       if (screen.code === 0) store.writeAtomic(path.join(store.paths().screens, `${name}.txt`), screen.stdout);
+      cardT = coreOnly() ? H.runCardTerminal(sys, f, cliRef()) : null;
       H.killTerminal(sys, f.terminal);
     }
-    store.update((d) => Object.assign(d.hires[name], { state: "asleep", card: null, terminal: null, sleptAt: new Date().toISOString(), lastError: null, sleepNow: false }));
-    log(live ? `${name}: asleep, no screen here for its card (its terminal is gone)` : `${name}: asleep (its terminal was not on screen, no card)`);
+    store.update((d) => Object.assign(d.hires[name], { state: "asleep", card: cardT ? { terminal: cardT, tab: f.tab } : null, terminal: null, sleptAt: new Date().toISOString(), lastError: null, sleepNow: false }));
+    log(cardT ? `${name}: asleep, its card terminal ${cardT} keeps its place` : live ? `${name}: asleep, no screen here for its card (its terminal is gone)` : `${name}: asleep (its terminal was not on screen, no card)`);
     return null;
   }
   const screen = sys.exec("hc", ["read", f.terminal, "--lines", "0"]);
@@ -368,7 +370,7 @@ function wakeNow(sys, name) {
 
 export function forget(sys, name) {
   const f = need(store.load(), name);
-  if (f.card?.pane) H.appDo(sys, "pane.close", { pane: f.card.pane });
+  H.closeCard(sys, f.card);
   store.update((d) => { delete d.hires[name]; });
   paintLive();
   return f;

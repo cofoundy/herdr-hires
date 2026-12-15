@@ -65,7 +65,11 @@ export function wakeHire(sys, name, now = new Date()) {
   const env = Object.assign({}, ...letters.map((m) => m.env ?? {}));
   const argv = H.claudeArgv(f, { resume: true, system: R.identityPrompt(f, A.cliRef()), env });
   let t = null, tab = f.tab, space = f.space, fresh = false;
-  if (f.card?.pane) {
+  if (f.card?.terminal && !f.card.pane) { // a core-only box: its Claude opens in the card's tab, then the card goes
+    t = H.runInTab(sys, f, argv, { space, tab: f.card.tab ?? tab });
+    if (t) { H.killTerminal(sys, f.card.terminal); tab = f.card.tab ?? tab; }
+  }
+  if (!t && f.card?.pane) {
     const r = H.appDo(sys, "pane.split", { pane: f.card.pane, direction: "right", argv });
     t = r.data?.terminal ?? null;
     if (t) { H.appDo(sys, "pane.close", { pane: f.card.pane }); tab = f.card.tab ?? tab; }
@@ -78,7 +82,7 @@ export function wakeHire(sys, name, now = new Date()) {
       if (t) { H.killTerminal(sys, left); tab = place.tab; space = place.space; }
     }
   }
-  if (!t && !f.card && f.tab && H.tabName(sys, f.tab) != null) { // its tab is still there with no card (adopted asleep): in it,
+  if (!t && !f.card?.pane && f.tab && H.tabName(sys, f.tab) != null) { // its tab is still there with no card (adopted asleep): in it,
     space = H.spaceOfTab(sys, f.tab, f.space) ?? f.space; // in the space that tab is in, never a stale one (Herdr would make it)
     t = H.runInTab(sys, f, argv, { space, tab: f.tab });
     if (!t) throw new Oops(`hire: couldn't wake ${name} (Herdr didn't start the terminal)`);
@@ -111,7 +115,7 @@ export function wakeHire(sys, name, now = new Date()) {
 
 /** Its session already runs in a terminal (a person or another tool resumed it): that one is the hire now. */
 function adoptTwin(sys, f, terminal, now) {
-  if (f.card?.pane) H.appDo(sys, "pane.close", { pane: f.card.pane });
+  H.closeCard(sys, f.card);
   const place = H.placeOf(sys, terminal) ?? {};
   sys.exec("hc", ["label", terminal, `hire.name=${f.name}`, `hire.session=${f.session}`]);
   if (place.tab) renameTab(sys, place.tab, SG.awakeName(f, H.tabName(sys, place.tab)));
