@@ -65,6 +65,9 @@ export function wakeHire(sys, name, now = new Date()) {
   const env = Object.assign({}, ...letters.map((m) => m.env ?? {}));
   const argv = H.claudeArgv(f, { resume: true, system: R.identityPrompt(f, A.cliRef()), env });
   let t = null, tab = f.tab, space = f.space, fresh = false;
+  // its card pane stays on record until Herdr confirms it closed: one left open beside the terminal would squeeze it,
+  // and repair closes it on a later pass only if it still knows it is there
+  let card = f.card?.pane ? f.card : null;
   if (f.card?.terminal && !f.card.pane) { // a core-only box: its Claude opens in the card's tab, then the card goes
     t = H.runInTab(sys, f, argv, { space, tab: f.card.tab ?? tab });
     if (t) { H.killTerminal(sys, f.card.terminal); tab = f.card.tab ?? tab; }
@@ -72,7 +75,12 @@ export function wakeHire(sys, name, now = new Date()) {
   if (!t && f.card?.pane) {
     const r = H.appDo(sys, "pane.split", { pane: f.card.pane, direction: "right", argv });
     t = r.data?.terminal ?? null;
-    if (t) { H.appDo(sys, "pane.close", { pane: f.card.pane }); tab = f.card.tab ?? tab; }
+    if (t) {
+      tab = f.card.tab ?? tab;
+      const closed = H.appDo(sys, "pane.close", { pane: f.card.pane });
+      if (closed.ok) card = null;
+      else A.log(`${name}: its card ${f.card.pane} didn't close (${closed.err || "no answer"}); repair closes it`);
+    }
   }
   const left = tw?.terminal ?? f.terminal; // its Claude exited and left its shell: the new one takes its place
   if (!t && left) {
@@ -105,7 +113,7 @@ export function wakeHire(sys, name, now = new Date()) {
   renameTab(sys, tab, fresh ? name : SG.awakeName(f, H.tabName(sys, tab)));
   const attempts = f.opening && !f.opening.failed ? (f.opening.attempts ?? 0) + 1 : 1; // a wake by hand starts the count again
   store.update((d) => Object.assign(d.hires[name], {
-    state: "waking", terminal: t, card: null, tab, space, wakingSince: now.toISOString(),
+    state: "waking", terminal: t, card, tab, space, wakingSince: now.toISOString(),
     opening: { terminal: t, at: now.toISOString(), attempts }, lastError: null, sign: null,
   }));
   A.paintLive();

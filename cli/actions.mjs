@@ -79,12 +79,15 @@ export function shownFaces(name, db = store.load()) {
   return { ...own, awakeRel: rel, asleepRel: rel, brightRel: rel, layer: true };
 }
 
-/** The room it sleeps in, for its card: drawn once per style, like its faces. */
+/** Awake as its card shows it: its Claude runs in Herdr, or an outside hire that isn't asleep. */
+export const cardAwake = (f) => Boolean(f) && (f.state === "awake" || (Boolean(f.external) && f.state !== "asleep"));
+
+/** The room it sleeps in, for its card: drawn once per style, like its faces. Awake, the room is lit and its face awake. */
 export function scenes(name, about = "", db = store.load()) {
   const icon = db.layerFaces?.[name];
   let face = null;
   if (icon && /\.svg$/i.test(icon)) try { face = fs.readFileSync(icon, "utf8"); } catch { /* the layer's file is gone: the engine's cube */ }
-  const sc = scene(name, { about, face });
+  const sc = scene(name, { about, face, night: !cardAwake(db.hires?.[name]) });
   // Herdr keeps a picture by its path: a redrawn room gets a new name, and the old drawings of this hire go
   const dir = path.join(store.appHome(), "data", "hires", "scenes");
   const tag = crypto.createHash("sha1").update(sc.svg).digest("hex").slice(0, 8);
