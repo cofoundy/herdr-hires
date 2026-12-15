@@ -71,3 +71,27 @@ test("with an app that doesn't answer, it stays awake and keeps its terminal (th
     A.forget(h.sys, "pm");
   } finally { fs.rmSync(process.env.HERDR_APP_HOME, { recursive: true, force: true }); }
 });
+
+test("on a core-only box its place stays: a card terminal takes its tab while it sleeps, and its Claude takes it back", () => {
+  // André, 15-dic: «xq los q estan dormidos desaparecen de mi barra?». The app that shows this box drops an empty space.
+  const h = coreBox();
+  const f = A.create(h.sys, { name: "exia", dir: root });
+  ask(h, "exia", { now: true });
+  h.idle(f.terminal, 1);
+  A.tick(h.sys);
+  const s = get("exia");
+  assert.equal(s.state, "asleep");
+  const card = s.card?.terminal;
+  assert.ok(card && h.terminals[card], "a card terminal keeps its place");
+  assert.equal(h.labels[card]["herdr.tab"], f.tab);
+  assert.equal(h.labels[card]["hire.card"], "exia");
+  assert.equal(h.labels[card]["hire.session"], undefined, "it never passes for the hire's Claude");
+  assert.equal(h.terminals[f.terminal], undefined, "its Claude does not keep running");
+
+  A.tell(h.sys, "exia", "hola", { from: "ana" });
+  const w = get("exia");
+  assert.equal(h.labels[w.terminal]["herdr.tab"], f.tab, "it wakes in the same tab");
+  assert.equal(h.terminals[card], undefined, "the card goes");
+  assert.equal(w.card, null);
+  A.forget(h.sys, "exia");
+});

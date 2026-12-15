@@ -136,6 +136,26 @@ export function waitForTab(sys, tab, tries = 20) {
   return false;
 }
 
+/** A core-only box has no app to draw a card: a light terminal takes its place in the hire's tab, so the space stays
+ * in the app that shows this box (an empty space is dropped). ⏎ in it wakes the hire. Never labeled with the session:
+ * it must not pass for the hire's Claude. → its address or null */
+export function runCardTerminal(sys, f, hireCmd) {
+  if (!f.space || !f.tab) return null;
+  const q = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
+  const wake = `${hireCmd} wake ${q(f.name)}`;
+  const script = `printf '\n  💤 %s duerme.  ⏎ para despertarlo\n' ${q(f.name)}; read _; `
+    + `if command -v setsid >/dev/null; then setsid -f ${wake} >/dev/null 2>&1; else nohup ${wake} >/dev/null 2>&1 & fi; sleep 60`;
+  const r = sys.exec("hc", ["run", "--bg", "--keep", "--no-parent", "--no-notify", "--json", "--cwd", f.dir,
+    "--label", `herdr.space=${f.space}`, "--label", `herdr.tab=${f.tab}`, "--label", `hire.card=${f.name}`, "--", "sh", "-c", script]);
+  return json(r)?.address ?? null;
+}
+
+/** Close a hire's card, whichever kind it is: the app's card pane or a core-only box's card terminal. */
+export function closeCard(sys, card) {
+  if (card?.pane) appDo(sys, "pane.close", { pane: card.pane });
+  if (card?.terminal) killTerminal(sys, card.terminal);
+}
+
 export function killTerminal(sys, t) {
   sys.exec("hc", ["kill", t]);
   for (let i = 0; i < 15; i++) {

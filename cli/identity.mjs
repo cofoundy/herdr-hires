@@ -106,7 +106,7 @@ export function leave(sys, was, name) {
     const g = H.hcGet(sys, was.terminal);
     if (g?.labels?.["hire.name"] === name) sys.exec("hc", ["label", was.terminal, "hire.name=", "hire.session="]);
   }
-  if (was.card?.pane) H.appDo(sys, "pane.close", { pane: was.card.pane });
+  H.closeCard(sys, was.card);
 }
 
 /** Applies a decision inside store.update. `rec` is the record a new hire would get. → {f, was} */
