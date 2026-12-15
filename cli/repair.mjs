@@ -1,6 +1,6 @@
 // Repair: each hire where it belongs, and nothing of it anywhere else. A pass of the daemon (every 15 s) fixes
 // what Herdr can leave behind: a hire that woke in a new space because the app didn't answer in time goes back to
-// its own; the card tab of a hire that is awake elsewhere is closed; a hire whose Claude ended and left a bare
+// its own; the card tab of a hire that is awake elsewhere is closed, and so is a card pane left beside its terminal; a hire whose Claude ended and left a bare
 // shell (Claude exited, or the machine restarted and herdr-core revived the terminal) shows its card again.
 // `hire repair --cards` also reopens, once and by hand, the card of a sleeping hire whose tab is gone.
 // Ported from cofoundy-toolkit sesiones.py (reparar_lugares, mover_terminal, limpiar_huerfanos, tarjetas_reabrir).
@@ -73,6 +73,20 @@ export function repair(sys, { cards = false } = {}) {
             H.appDo(sys, "tab.close", { id: t.id, confirmed: "true" });
             s.tabs.splice(s.tabs.indexOf(t), 1);
             out.push(`${f.name}: closed its leftover card in «${s.name || s.id}» (it lives in «${where.sp.name || where.sp.id}»)`);
+          }
+        }
+        // 3. its card pane is still open (a close that didn't take when it woke): beside its terminal it squeezes it,
+        // so it goes. `herdr-app ls` lists terminals, not mod panes: the card on record is the one known. An external
+        // hire's card is how it shows here: never closed.
+        if (f.card?.pane && !f.external) {
+          const open = !f.card.tab || spaces.some((s) => (s.tabs ?? []).some((t) => t.id === f.card.tab));
+          const r = open ? H.appDo(sys, "pane.close", { pane: f.card.pane }) : { ok: true };
+          if (r.ok) {
+            store.update((d) => { const x = d.hires[f.name]; if (x?.card?.pane === f.card.pane) x.card = null; });
+            if (open) out.push(`${f.name}: closed its card beside its terminal (it is awake)`);
+          } else if (f.card.closeErr !== (r.err || "no answer")) {
+            store.update((d) => { const x = d.hires[f.name]; if (x?.card?.pane === f.card.pane) x.card = { ...x.card, closeErr: r.err || "no answer" }; });
+            out.push(`${f.name}: couldn't close its card ${f.card.pane} (${r.err || "no answer"})`);
           }
         }
       } else if (f.state === "stopped" && where && st === "shell") {
