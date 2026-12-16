@@ -96,7 +96,7 @@ export function scenes(name, about = "", db = store.load()) {
     store.writeAtomic(file, sc.svg);
     for (const old of fs.readdirSync(dir)) if (old !== path.basename(file) && (old === `${name}.svg` || new RegExp(`^${name}-[0-9a-f]{8}\\.svg$`).test(old))) fs.rmSync(path.join(dir, old), { force: true });
   }
-  return { rel: path.relative(store.appHome(), file), ratio: sc.ratio, head: sc.head };
+  return { rel: path.relative(store.appHome(), file), ratio: sc.ratio, head: sc.head, svg: sc.svg };
 }
 
 // ── the sidebar: a "Hires" list above Herdr's agents list, in each of the person's own layouts ──

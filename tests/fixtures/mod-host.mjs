@@ -23,6 +23,9 @@ export const host = {
   exec: async () => ({ code: 0, stdout: "", stderr: "" }),
   files: {},
   calls: [],
+  panes: [], // what panes() gives: the card's own pane among them
+  machines: [{ name: null, layout: "ready" }], // what machines() gives
+  runs: [], // run(name, args) calls
 };
 
 const chain = () => new Proxy(function () {}, { get: () => chain(), apply: () => chain() });
@@ -51,7 +54,9 @@ export const theme = () => ({});
 export const settings = () => ({});
 export const props = () => ({});
 export const appHome = () => "/app";
-export const run = () => null;
+export const run = (name, args) => { host.runs.push({ name, args }); return null; };
+export const panes = () => host.panes;
+export const machines = () => host.machines;
 export const nextCommand = () => new Promise(() => {});
 export const watchFolder = () => new Promise(() => {});
 export const readTextFile = async (p) => host.files[p] ?? null;
