@@ -77,6 +77,15 @@ export function faceFor(sys, f, state, cubes, cfg = store.config()) {
   return { icon: cube, error: `face_cmd gave no face for ${state} (${r.code !== 0 ? `exit ${r.code}` : "no svg or file"}): the cube instead` };
 }
 
+/** A layer paints one face per space. In a space shared by several hires (one tab each) that face is nobody's own:
+ * keep a hire's layer face only when it is alone in its space; the others keep the engine's face. Mutates `layer`. */
+export function soleSpace(layer, hires = {}) {
+  const count = {};
+  for (const f of Object.values(hires)) if (f.space) count[f.space] = (count[f.space] ?? 0) + 1;
+  for (const name of Object.keys(layer)) if ((count[hires[name]?.space] ?? 0) > 1) delete layer[name];
+  return layer;
+}
+
 /** Paint every hire's space. `ls` = `hc ls` of this pass (undefined: not read; awake hires keep their last state).
  * `cubes(name)` draws the engine's faces. → true if spacebar is installed. */
 export function paint(db, { sys = H.realSys, ls, cubes, cfg = store.config(), log = () => {} } = {}) {
@@ -100,6 +109,7 @@ export function paint(db, { sys = H.realSys, ls, cubes, cfg = store.config(), lo
       const e = f.space ? live[f.space] ?? live[names.get(f.space)] : null;
       if (e?.icon && !ours(e.icon)) layer[f.name] = e.icon;
     }
+    soleSpace(layer, db.hires);
     if (mine.size || Object.keys(db.faces ?? {}).length || JSON.stringify(layer) !== JSON.stringify(db.layerFaces ?? {})) {
       store.update((d) => { d.liveKeys = []; d.faces = {}; d.layerFaces = layer; });
     }
@@ -141,6 +151,7 @@ export function paint(db, { sys = H.realSys, ls, cubes, cfg = store.config(), lo
   for (const k of mine) if (!keys.includes(k) && live[k] && (ours(live[k].icon) || !live[k].icon)) delete live[k]; // it left that space
   if (JSON.stringify(live) !== before) store.writeAtomic(file, JSON.stringify(live, null, 2));
   const changed = JSON.stringify(keys) !== JSON.stringify(db.liveKeys ?? []) || JSON.stringify(faces) !== JSON.stringify(Object.fromEntries(Object.entries(shown).filter(([n]) => faces[n])));
+  soleSpace(layer, db.hires);
   const layerChanged = JSON.stringify(layer) !== JSON.stringify(db.layerFaces ?? {});
   if (changed || layerChanged) store.update((d) => { d.liveKeys = keys; d.faces = faces; d.layerFaces = layer; });
   return true;
