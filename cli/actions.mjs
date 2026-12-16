@@ -217,6 +217,16 @@ export function create(sys, { name, dir, about, flags = [] }) {
   return { ...f, space, tab, terminal: t };
 }
 
+/** A session that becomes a hire wears its name like a born one (#56): its tab always, its space when alone there. */
+function wearName(sys, name, place) {
+  if (!place.tab) return;
+  rename(sys, "tab", place.tab, name);
+  const sp = (H.appLs(sys)?.spaces ?? []).find((s) => s.id === place.space);
+  if (!sp || (sp.tabs ?? []).length !== 1) return; // a shared space keeps its own name
+  rename(sys, "space", place.space, name);
+  store.update((db) => { if (db.hires[name]) db.hires[name].spaceName = name; });
+}
+
 /** This Claude Code session becomes a hire (it gets its identity the next time it wakes). */
 export function adopt(sys, { name, about, relevo = false, why }) {
   if (!R.validName(name)) throw new Oops("hire: a name is lowercase letters, digits and dashes, starting with a letter");
@@ -226,10 +236,11 @@ export function adopt(sys, { name, about, relevo = false, why }) {
   const d = ID.decide(sys, store.load(), { name, session, terminal: t, relevo, why }); // one name, one session (identity.mjs)
   const { f, was } = store.update((db) => ID.apply(db, d, { name, dir: process.cwd(), about: about || "", flags: [], session, state: "awake", created: new Date().toISOString(), alarms: [], terminal: t, space: place.space, tab: place.tab, spaceName: place.spaceName }));
   ID.after(sys, d, f, was, { why });
+  wearName(sys, name, place);
   faces(name);
   paintLive();
   ensureDaemon();
-  return { ...f, bind: d };
+  return { ...store.load().hires[name], bind: d };
 }
 
 // ── messages ──
