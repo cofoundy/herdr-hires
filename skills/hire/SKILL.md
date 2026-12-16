@@ -1,6 +1,6 @@
 ---
 name: hire
-description: Use when the user wants a named, long-lived Claude Code agent in Herdr (a "hire"), or wants to talk to one by name. Make one, write to it (asleep, it wakes up with the message), set it an alarm, list who exists and what wakes them, let a webhook reach it, or forget it. Triggers - "make a hire", "create an agent called X", "persistent agent", "tell scout to…", "ask the reviewer hire", "wake X at 9", "which hires are asleep", "hire ls", "webhook to wake an agent".
+description: Use when the user wants a named, long-lived Claude Code agent in Herdr (a "hire"), or wants to talk to one by name. Make one, write to it (asleep, it wakes up with the message), set it an alarm, list who exists and what wakes them, let a webhook reach it, or forget it. Triggers - "/hire <a job>", "make a hire", "create an agent called X", "persistent agent", "tell scout to…", "ask the reviewer hire", "wake X at 9", "which hires are asleep", "hire ls", "webhook to wake an agent".
 ---
 
 # hire: named agents that sleep until someone needs them
@@ -9,6 +9,9 @@ A hire is a Claude Code session with a name, living in its own Herdr space. When
 falls asleep: its process ends (no memory, no tokens) and its tab shows a card with what it waits for. When
 someone writes to it by name, an alarm rings or a webhook arrives, it wakes up **in the same tab, with its whole
 conversation**, and the message is its first prompt.
+
+**Invoked with a job instead of a command** (`/hire help me get the visa`): this session becomes that job's hire.
+Run `hire adopt <name> --about "<the job>"` in the same turn, then do the job. A hook holds the turn until it does.
 
 Call the CLI as `hire`. If that isn't on PATH yet, run the plugin's own copy once to install it:
 `node "${CLAUDE_PLUGIN_ROOT}/cli/hire.mjs" setup` (it also installs the card into Herdr).

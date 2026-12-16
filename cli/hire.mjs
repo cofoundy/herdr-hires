@@ -17,6 +17,7 @@ import * as X from "./external.mjs";
 import * as LS from "./listens.mjs";
 import * as WT from "./waits.mjs";
 import * as ON from "./remote.mjs";
+import * as JOB from "./job-hook.mjs";
 
 const HELP = `hire — Claude Code agents in Herdr with a name and a memory, asleep until there's work
 
@@ -469,6 +470,11 @@ async function main(argv) {
     case "setup":
       return A.setup(sys) ? 0 : 1;
     case "hook": { // Claude Code SessionStart: keep the card current and the daemon alive; never fails, prints nothing
+      if (pos[0] === "job") { // UserPromptSubmit / Stop: `/hire <a job>` makes this session its hire (job-hook.mjs)
+        try { const out = JOB.onEvent(JSON.parse(fs.readFileSync(0, "utf8") || "{}")); if (out) console.log(JSON.stringify(out)); }
+        catch (e) { A.log(`hook job: ${e.message}`); }
+        return 0;
+      }
       try {
         const inst = A.installedVersion();
         // a new version may draw new faces; a reinstall may have removed the mods or the command
