@@ -1,12 +1,15 @@
 // The card of a sleeping hire (herdr-hires). It takes the hire's tab while it sleeps: no process,
 // just who it is, what it waits for, what wakes it and where it left off. Enter (or typing) wakes it right here;
 // h shows its last screen. The data comes from `hire card <name> --json`.
+// In a space of another machine (the app shows every machine it reaches) its hire lives in that machine's store: the
+// card finds which machine and runs `hire on <machine> …` there (#50).
 // An external hire (one that runs outside Herdr, `hire attach --external`) keeps this card as its whole tab: where it
 // runs, whether it runs, what it is doing and its last words, with Start (Enter), Stop (s) and its conversation (h).
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, exec, appHome, props, nextCommand, readTextFile, watchFolder, run, settings } from "herdr";
+import { theme, exec, appHome, props, nextCommand, readTextFile, watchFolder, run, settings, panes, machines } from "herdr";
 import { keyAction } from "./keys.js";
+import { locate, hireArgs, splitArgv } from "./where.js";
 
 const REFRESH_MS = 20000;
 const SETTLE_MS = 1500; // a change in the store: read once it settles (the daemon writes every tick; one read per change was 5 a second per card)
@@ -19,6 +22,7 @@ export default class HireCard extends View {
     this.data = null;
     this.error = null;
     this.waking = false;
+    this.on = undefined; // the machine its hire lives on: null this one, a name another one, undefined not known yet
     this.askMs = ASK_MS;
     this.wakeMs = WAKE_MS;
     this.h = cx.focus_handle();
@@ -30,7 +34,8 @@ export default class HireCard extends View {
     cx.spawn(async (cx) => {
       this.cli = await this.findCli();
       await this.read(cx);
-      if (this.cli?.home) for (;;) { await watchFolder(this.cli.home); await cx.sleep(SETTLE_MS); await this.read(cx); }
+      // this machine's store changed: news for a hire of this machine (one of another machine is read on the timer)
+      if (this.cli?.home) for (;;) { await watchFolder(this.cli.home); await cx.sleep(SETTLE_MS); if (!this.on) await this.read(cx); }
     });
     cx.timer.every(REFRESH_MS, (cx) => cx.spawn(async (cx) => this.read(cx)));
     cx.spawn(async (cx) => {
@@ -53,14 +58,14 @@ export default class HireCard extends View {
 
   async hire(args) {
     if (!this.cli) throw new Error("hire isn't set up: run `hire setup`");
-    return exec(this.cli.node, [this.cli.cli, ...args], { timeout: 60000 });
+    return exec(this.cli.node, hireArgs(this.cli, this.on, args), { timeout: 60000 });
   }
 
   /** `hire tell|wake`, with a deadline of its own: an exec that never settles must not leave «Waking up…» for ever. */
   async ask(cx, args) {
     if (!this.cli) throw new Error("hire isn't set up: run `hire setup`");
     const late = cx.sleep(this.askMs).then(() => null, () => null);
-    const r = await Promise.race([exec(this.cli.node, [this.cli.cli, ...args], { timeout: this.askMs }), late]);
+    const r = await Promise.race([exec(this.cli.node, hireArgs(this.cli, this.on, args), { timeout: this.askMs }), late]);
     if (!r) throw new Error(`hire ${args[0]} didn't answer in ${Math.round(this.askMs / 1000)} s`);
     if (r.code !== 0) throw new Error((r.stderr || r.stdout || `hire ${args[0]} failed`).trim().split("\n").pop());
     return r;
@@ -69,12 +74,39 @@ export default class HireCard extends View {
   async read(cx) {
     if (!this.name) { this.error = "no hire name in this card's props"; cx.notify(); return; }
     try {
-      const r = await this.hire(["card", this.name]);
-      if (r.code !== 0) throw new Error((r.stderr || r.stdout || "hire card failed").trim().split("\n").pop());
-      this.data = JSON.parse(r.stdout);
-      this.error = null;
+      if (this.on === undefined) await this.find();
+      else {
+        const d = await this.cardOn(this.on);
+        if (d.missing && this.on) { this.on = undefined; await this.find(); } // gone from that machine: look again
+        else { this.data = d; this.error = null; }
+      }
     } catch (e) { this.error = String(e?.message ?? e); }
     cx.notify();
+  }
+
+  /** Its card as `on` (null: this machine) has it; throws when that machine doesn't answer. */
+  async cardOn(on) {
+    if (!this.cli) throw new Error("hire isn't set up: run `hire setup`");
+    const r = await exec(this.cli.node, hireArgs(this.cli, on, ["card", this.name]), { timeout: 60000 });
+    if (r.code !== 0) throw new Error((r.stderr || r.stdout || "hire card failed").trim().split("\n").pop());
+    return JSON.parse(r.stdout);
+  }
+
+  /** Which machine its hire lives on: this one first, then those showing a hire card. Nobody has it: forgotten,
+   * unless a machine didn't answer (then it isn't known yet, and the next read looks again). */
+  async find() {
+    const names = machines().map((m) => m.name).filter(Boolean);
+    const r = await locate(this.name, { panes: panes(), names, card: (on) => this.cardOn(on) });
+    if (r.data) { this.on = r.on; this.data = r.data; this.error = null; return; }
+    const down = r.down.filter((d) => d.on);
+    if (down.length) {
+      this.error = `${down.map((d) => d.on).join(", ")} isn't answering, so ${this.name} isn't found yet; this card looks again by itself (${down[0].error})`;
+      return;
+    }
+    if (r.down.length) throw new Error(r.down[0].error); // this machine's own hire failed: say why, as before
+    this.on = undefined;
+    this.data = { missing: true, name: this.name };
+    this.error = null;
   }
 
   wake(cx) {
@@ -140,12 +172,12 @@ export default class HireCard extends View {
 
   history() {
     if (!this.cli) return;
-    run("pane.split", { direction: "down", argv: ["/bin/sh", "-c", 'exec "$0" "$1" history "$2" --turns 30 | less -R', this.cli.node, this.cli.cli, this.name] });
+    run("pane.split", { direction: "down", argv: splitArgv(this.cli, this.on, ["history", this.name, "--turns", "30"]) });
   }
 
   screen() {
     if (!this.cli) return;
-    run("pane.split", { direction: "down", argv: ["/bin/sh", "-c", 'exec "$0" "$1" screen "$2" | less -R', this.cli.node, this.cli.cli, this.name] });
+    run("pane.split", { direction: "down", argv: splitArgv(this.cli, this.on, ["screen", this.name]) });
   }
 
   key(e, cx) {
@@ -214,7 +246,8 @@ export default class HireCard extends View {
         .child(h_flex().flex_wrap().gap(12).items_center()
           .child(div().text_size(26).font_semibold().child(d.name))
           .child(div().px(10).py(3).rounded(999).bg(color + "24").border(1).border_color(color + "55").text_size(12).text_color(t.foreground).child(status)))
-        .when(Boolean(d.about), (el) => el.child(text(d.about, t.muted, 13.5))))
+        .when(Boolean(d.about), (el) => el.child(text(d.about, t.muted, 13.5)))
+        .when(Boolean(this.on), (el) => el.child(text(`Lives on ${this.on}: it wakes and answers there`, t.dim, 12))))
       // a message box: for an external hire only when it has a way to get messages (its tell command)
       .when(!x || x.canTell, (el) => el.child(h_flex().gap(8).items_center()
         .child(Input.new(this.input).flex_1().min_w(0).h(40).px(12).rounded(10).border_1().border_color(color + "88").bg(color + "10").text_size(13.5).text_color(t.foreground))

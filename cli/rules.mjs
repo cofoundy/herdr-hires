@@ -183,6 +183,7 @@ export function cardView(f, extra = {}, now = new Date()) {
     state: f.state,
     color: colorOf(f.name),
     scene: extra.scene ?? null,
+    tab: f.tab ?? null, // the tab its card is in, on its own machine: a card shown from another machine finds its hire by it
     alarms: alarmsOf(f).map((a) => ({ at: shortTime(a.at, now) ?? a.at, text: a.text ? oneLine(a.text, 90) : "" })),
     webhook: extra.webhook ? `${extra.webhook}/tell/${f.name}` : null,
   };

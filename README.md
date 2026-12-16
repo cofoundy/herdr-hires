@@ -115,7 +115,7 @@ Every hire gets a face of its own color, awake and asleep: a small cube, the sam
 
 Herdr mods and Claude Code plugins are trusted code, so here is all of it:
 
-- **Runs** `hc` (ls, get, run, send, read, kill, rm, label) and `herdr-app` (ls, check, and the `pane.split`, `pane.close`, `pane.rename`, `tab.rename`, `space.rename`, `space.select` and `tab.select` commands), and `claude` in the hires' own terminals.
+- **Runs** `hc` (ls, get, run, send, read, kill, rm, label, and `exec --on <machine>` for a card in a space of another machine: `hire` there, over the connection Herdr already has) and `herdr-app` (ls, check, and the `pane.split`, `pane.close`, `pane.rename`, `tab.rename`, `space.rename`, `space.select` and `tab.select` commands), and `claude` in the hires' own terminals.
 - **A small daemon** (`hire daemon status`): one Node process that rings alarms, puts a hire to sleep when its turn ends and delivers messages that waited. It starts on demand with any `hire` command, a sleeping hire's card, or a Claude Code session start, and exits five minutes after the last hire is gone. With the webhook on, it also listens on its port.
 - **Writes** its store in `~/.local/state/herdr-hires/` (the hires, waiting messages, last screens, a log), the card and the sidebar list in `~/.config/herdr-app/mods/hire-card/` and `hire-roster/`, a `hires` block in your own layouts (`hire sidebar off` removes it), faces and rooms in `~/.config/herdr-app/data/hires/`, `~/.local/bin/hire`, and, if herdr-spacebar is installed, its own entries in spacebar's `live.json`.
 - **Saves** a hire's last screen when it falls asleep (`hire screen <name>`, or *See its last screen* on its card), in that same store, and what woke it last, for the list's "while you were away" line.
@@ -123,7 +123,7 @@ Herdr mods and Claude Code plugins are trusted code, so here is all of it:
 
 ## Limits
 
-- Claude Code only, on this machine (not on Herdr's remote machines yet).
+- Claude Code only. A hire lives on one machine; a card shown in a space of another machine reads and wakes it on its own machine (`hire on <machine> …`, which needs `hire` set up there). The Hires list shows this machine's hires only.
 - Claude Code deletes conversations after 30 days unless `cleanupPeriodDays` in `~/.claude/settings.json` says otherwise. A hire asleep longer than that can't come back: raise it (`"cleanupPeriodDays": 730`).
 - After a reboot, alarms ring once the daemon is back: open Claude Code, run any `hire` command, or look at a sleeping hire's tab.
 - A hire's card appears when its tab is shown; until then the tab is there, named `💤 <name>`.

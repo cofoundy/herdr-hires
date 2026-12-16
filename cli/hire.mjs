@@ -16,6 +16,7 @@ import * as P from "./plug.mjs";
 import * as X from "./external.mjs";
 import * as LS from "./listens.mjs";
 import * as WT from "./waits.mjs";
+import * as ON from "./remote.mjs";
 
 const HELP = `hire — Claude Code agents in Herdr with a name and a memory, asleep until there's work
 
@@ -69,11 +70,13 @@ const HELP = `hire — Claude Code agents in Herdr with a name and a memory, asl
   hire daemon status|stop [--json]      the small process that rings alarms and puts hires to sleep
   hire daemon on [--dry-run] | off      run it as a user service (launchd, systemd, Task Scheduler): it starts
                                         at login, so alarms ring after a restart without opening Claude Code
+  hire on <machine> <command…>          the same command on another machine of this Herdr (hc machine ls),
+                                        through herdr-core: what a card in that machine's space uses
   hire repair [--cards]                 put hires back in their own space now (--cards: reopen lost cards)
   (hire new <name> … works too)
 `;
 
-const FLAGS = new Set(["json", "plain", "urgent", "now", "global", "take", "off", "listens", "by-from", "ended"]); // take no value
+const FLAGS = new Set(["json", "plain", "urgent", "now", "global", "take", "off", "listens", "by-from", "ended", "inline"]); // take no value
 const MANY = new Set(["env"]); // may repeat
 
 function parse(argv) {
@@ -196,6 +199,8 @@ function hireOne(sys, name, opt, rest) {
 async function main(argv) {
   const sys = realSys;
   const [cmd, ...more] = argv;
+  // `hire on <machine> <command…>`: the same command on another machine of this Herdr, as given (a card's hire there)
+  if (cmd === "on") return ON.onCmd(sys, more[0], more.slice(1));
   const { pos, opt, rest } = parse(more);
   switch (cmd) {
     case undefined: case "help": case "--help": case "-h":
@@ -273,7 +278,9 @@ async function main(argv) {
       const f = store.load().hires[pos[0]];
       if (!f) { console.log(JSON.stringify({ missing: true, name: pos[0] })); return 0; }
       A.ensureDaemon();
-      const view = Sleep.withCardLines(R.cardView(f, { face: A.shownFaces(f.name)[A.cardAwake(f) ? "awakeRel" : "asleepRel"], scene: A.scenes(f.name, f.about), waiting: store.waiting(f.name, { all: true }).length, webhook: webhookUrl() }), f.name);
+      const { svg, ...room } = A.scenes(f.name, f.about);
+      // --inline: the room's picture itself, for a card on another machine (`hire on`), where this path means nothing
+      const view = Sleep.withCardLines(R.cardView(f, { face: A.shownFaces(f.name)[A.cardAwake(f) ? "awakeRel" : "asleepRel"], scene: opt.inline ? { ...room, svg } : room, waiting: store.waiting(f.name, { all: true }).length, webhook: webhookUrl() }), f.name);
       console.log(JSON.stringify(f.external ? { ...view, ...X.cardExtra(f) } : view));
       return 0;
     }
