@@ -42,7 +42,7 @@ function world({ hires, coreOnly = true, spaces }) {
         const f = box.hires.find((x) => x.name === there[1]);
         if (flag(there, "closed")) { f.card = null; return ok({ ok: true }); }
         f.card = { pane: flag(there, "card"), tab: flag(there, "tab"), screen: true };
-        f.sign = `${f.name} · 💤`;
+        f.sign = `${flag(there, "current") || f.name} · 💤`; // the box's sign: its tab's own name, else the hire's
         return ok({ sign: f.sign });
       }
       return { code: 127, stdout: "", stderr: `fake: no ${cmd}` };
@@ -108,4 +108,16 @@ test("a shared space keeps its own name; a box with its own app and an older eng
   SC.screen(own.sys, { state });
   SC.screen(own.sys, { state });
   assert.equal(own.said.length, 1, "a box with an app dresses its own hires; it isn't asked again every pass");
+});
+
+test("an awake hire of the box in a tab the app calls by its number gets its name; a tab a person named keeps it", () => {
+  const spaces = [{ id: "box/sp1", name: "seo", folder: "/home/x/leads", machine: "box", tabs: [
+    { id: "box/tb1", name: "2", terminals: [{ terminal: "box/t9", pane: "box/p9" }] }] },
+  { id: "box/sp2", name: "pm", folder: "/home/x/pm", machine: "box", tabs: [
+    { id: "box/tb2", name: "review", terminals: [{ terminal: "box/t8", pane: "box/p8" }] }] }];
+  const w = world({ spaces, hires: [{ name: "seo", state: "awake", space: "sp1", tab: "tb1", terminal: "t9", card: null },
+    { name: "pm", state: "awake", space: "sp2", tab: "tb2", terminal: "t8", card: null }] });
+  SC.screen(w.sys);
+  assert.equal(spaces[0].tabs[0].name, "seo");
+  assert.equal(spaces[1].tabs[0].name, "review");
 });
