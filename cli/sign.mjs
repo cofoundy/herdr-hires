@@ -33,12 +33,16 @@ export function whenText(iso, now = new Date(), lang = "en") {
   return `${MONTHS[d.getMonth()]} ${d.getDate()} ${hm}`;
 }
 
-/** A tab's own name, without the "❓ " mark and without a sleeping sign ("PM · 💤 …" → "PM", "💤 scout …" → ""). */
+/** A tab nobody named: the app calls it by its number («3»). */
+export const unnamed = (name) => /^\d*$/.test(String(name ?? "").trim());
+
+/** A tab's own name, without the "❓ " mark and without a sleeping sign ("PM · 💤 …" → "PM", "💤 scout …" → "",
+ * "3 · 💤" → ""): a tab called by its number has no name of its own, so the hire's goes there. */
 export function baseName(name) {
   let s = String(name ?? "");
   if (s.startsWith(ASK)) s = s.slice(ASK.length);
   s = s.split(/\s+·\s+💤/)[0];
-  return s.startsWith("💤") ? "" : s.trim();
+  return s.startsWith("💤") || unnamed(s) ? "" : s.trim();
 }
 
 /** The next alarm still ahead, or null. */
