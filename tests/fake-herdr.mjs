@@ -9,6 +9,16 @@ export function fakeHerdr() {
     (h.spaces[space] ??= { id: space, name: space, tabs: {} }).tabs[tab] ??= { id: tab, name: tab };
     return { address, pane };
   };
+  /** Its person closes a terminal's pane: the terminal goes, and so does a space left with nothing in it (Herdr's rule). */
+  h.closePane = (t) => {
+    delete h.terminals[t];
+    for (const [p, x] of Object.entries(h.panes)) if (x.terminal === t) {
+      delete h.panes[p];
+      const sp = h.spaces[x.space];
+      if (sp && !Object.values(h.panes).some((y) => y.tab === x.tab)) delete sp.tabs[x.tab];
+      if (sp && !Object.keys(sp.tabs).length) delete h.spaces[x.space];
+    }
+  };
   h.sys = {
     sleep() {},
     exec(cmd, args) {
@@ -53,6 +63,21 @@ export function fakeHerdr() {
             return ok({ terminal: t.address, pane: t.pane });
           }
           if (what === "pane.close") { delete h.panes[flag(rest, "pane")]; return ok({}); }
+          if (what === "space.new") { // a space starts with one tab and a shell in it
+            const space = `sp${++h.n}`, tab = `tb${++h.n}`;
+            h.spaces[space] = { id: space, name: flag(rest, "name") ?? "", folder: flag(rest, "folder"), tabs: {} };
+            const t = addTerminal(space, tab, ["-zsh"]);
+            Object.assign(h.terminals[t.address], { agent: null, status: null, foreground: { argv: ["-zsh"] } });
+            return ok({ space, tab, terminal: t.address, pane: t.pane });
+          }
+          if (what === "tab.new") {
+            const space = flag(rest, "space") ?? Object.keys(h.spaces)[0];
+            if (!h.spaces[space]) return { code: 1, stdout: "", stderr: "no such space" };
+            const tab = `tb${++h.n}`, pane = `p${++h.n}`;
+            h.spaces[space].tabs[tab] = { id: tab, name: flag(rest, "name") ?? "" };
+            h.panes[pane] = { pane, mod: flag(rest, "mod"), props: JSON.parse(flag(rest, "props") ?? "{}"), space, tab };
+            return ok({ tab, pane });
+          }
           if (what === "space.rename") { if (h.spaces[flag(rest, "id")]) h.spaces[flag(rest, "id")].name = flag(rest, "name"); return ok({}); }
           if (what === "tab.rename") {
             for (const s of Object.values(h.spaces)) if (s.tabs[flag(rest, "id")]) s.tabs[flag(rest, "id")].name = flag(rest, "name");

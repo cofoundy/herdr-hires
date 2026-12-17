@@ -234,11 +234,11 @@ export default class HireCard extends View {
     const x = d.external; // runs outside Herdr: no Zzz while it runs
     const room = sc && div().relative().w(sceneW).h(sceneH).flex_none()
       .child(image(sc.rel).absolute().left(0).top(0).w(sceneW).h(sceneH))
-      .when(!this.waking && !["waking", "awake"].includes(d.state) && !(x && x.running !== false), (el) => el.child(div().absolute().left(sc.head[0] * sceneW).top(sc.head[1] * sceneH).w(0).h(0)
+      .when(!this.waking && !["waking", "awake", "stopped"].includes(d.state) && !(x && x.running !== false), (el) => el.child(div().absolute().left(sc.head[0] * sceneW).top(sc.head[1] * sceneH).w(0).h(0)
         .child(z(0, 18, 2600, 12)).child(z(16, 25, 3200, 16)).child(z(36, 33, 3800, 22))));
 
     const status = x ? (this.waking ? "Starting…" : this.stopping ? "Stopping…" : x.status)
-      : this.waking || d.state === "waking" ? "Waking up…" : d.state === "awake" ? "Awake" : d.since ? `Asleep since ${d.since}` : "Asleep";
+      : this.waking || d.state === "waking" ? "Waking up…" : d.state === "awake" ? "Awake" : d.state === "stopped" ? "Stopped · Enter resumes it" : d.since ? `Asleep since ${d.since}` : "Asleep";
     const alarms = d.alarms ?? [];
     const lines = d.lines ?? [];
     const head = v_flex().w(infoW).flex_none().gap(14)
