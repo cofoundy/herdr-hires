@@ -95,3 +95,49 @@ test("on a core-only box its place stays: a card terminal takes its tab while it
   assert.equal(w.card, null);
   A.forget(h.sys, "exia");
 });
+
+test("a screen draws its card: the box records it, ends its text card, wakes in that tab and keeps it on record until the screen closes it", async () => {
+  // André, 17-dic: «xq hq sigue mal con respecto a las cards y los names de los spaces». The app of a machine that
+  // shows this box draws the real card (screen.mjs); the box answers `hire dress`.
+  const SC = await import("../../cli/screen.mjs");
+  const h = coreBox();
+  const f = A.create(h.sys, { name: "radar", dir: root });
+  ask(h, "radar", { now: true });
+  h.idle(f.terminal, 1);
+  A.tick(h.sys);
+  const text = get("radar").card.terminal;
+
+  const one = SC.boxView({ by: "mac" }).hires.find((x) => x.name === "radar");
+  assert.equal(one.claimed, true, "the first screen that asks draws it");
+  assert.equal(SC.boxView({ by: "arch" }).hires.find((x) => x.name === "radar").claimed, false, "a second screen doesn't, for a minute");
+  assert.equal(SC.boxView({ by: "mac" }).hires.find((x) => x.name === "radar").claimed, true);
+
+  const r = SC.boxDressed(h.sys, "radar", { card: "pc1", tab: f.tab, current: "3" });
+  assert.equal(r.sign, "💤 radar");
+  assert.deepEqual(get("radar").card, { pane: "pc1", tab: f.tab, screen: true });
+  assert.equal(h.terminals[text], undefined, "its text card ends");
+  assert.equal(SC.boxView({ by: "arch" }).hires.find((x) => x.name === "radar").claimed, false, "drawn: nobody draws it again");
+
+  A.tell(h.sys, "radar", "hola", { from: "ana" });
+  const w = get("radar");
+  assert.equal(h.labels[w.terminal]["herdr.tab"], f.tab, "it wakes in its card's tab");
+  assert.deepEqual(w.card, { pane: "pc1", tab: f.tab, screen: true }, "the card is the screen's to close");
+  assert.deepEqual(SC.boxDressed(h.sys, "radar", { card: "pc2", tab: f.tab }), { closeIt: true }, "a card drawn as it woke goes back");
+
+  // it falls asleep again before the screen closed its card: the card is still in its tab, no text card beside it
+  h.idle(w.terminal, 1);
+  for (let i = 0; i < 4 && get("radar").state !== "awake"; i++) A.tick(h.sys); // ready: awake
+  assert.equal(get("radar").state, "awake");
+  ask(h, "radar", { now: true });
+  h.idle(w.terminal, 2);
+  for (let i = 0; i < 4 && get("radar").state !== "asleep"; i++) A.tick(h.sys);
+  const again = get("radar");
+  assert.equal(again.state, "asleep");
+  assert.deepEqual(again.card, { pane: "pc1", tab: f.tab, screen: true });
+  assert.equal(Object.entries(h.labels).filter(([t, l]) => l["hire.card"] === "radar" && h.terminals[t]).length, 0, "no text card");
+
+  A.tell(h.sys, "radar", "otra vez", { from: "ana" });
+  SC.boxDressed(h.sys, "radar", { closed: "pc1" });
+  assert.equal(get("radar").card, null, "closed by the screen: off the record");
+  A.forget(h.sys, "radar");
+});

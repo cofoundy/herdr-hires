@@ -68,11 +68,12 @@ export function wakeHire(sys, name, now = new Date()) {
   // its card pane stays on record until Herdr confirms it closed: one left open beside the terminal would squeeze it,
   // and repair closes it on a later pass only if it still knows it is there
   let card = f.card?.pane ? f.card : null;
-  if (f.card?.terminal && !f.card.pane) { // a core-only box: its Claude opens in the card's tab, then the card goes
+  if (f.card?.terminal || f.card?.screen) { // a core-only box: its Claude opens in the card's tab; its text card goes,
+    // and a card the app of another machine drew there stays on record: that machine closes it (screen.mjs)
     t = H.runInTab(sys, f, argv, { space, tab: f.card.tab ?? tab });
-    if (t) { H.killTerminal(sys, f.card.terminal); tab = f.card.tab ?? tab; }
+    if (t) { if (f.card.terminal) H.killTerminal(sys, f.card.terminal); tab = f.card.tab ?? tab; }
   }
-  if (!t && f.card?.pane) {
+  if (!t && f.card?.pane && !f.card.screen) {
     const r = H.appDo(sys, "pane.split", { pane: f.card.pane, direction: "right", argv });
     t = r.data?.terminal ?? null;
     if (t) {

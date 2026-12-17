@@ -314,13 +314,16 @@ export function doSleep(sys, name) {
       return null;
     }
     let cardT = null;
+    // a card the app of another machine drew in its tab is still there (it woke and slept again before that machine
+    // closed it): it shows it again, no text card beside it (screen.mjs)
+    const drawn = coreOnly() && f.card?.screen ? f.card : null;
     if (live) {
       const screen = sys.exec("hc", ["read", f.terminal, "--lines", "0"]);
       if (screen.code === 0) store.writeAtomic(path.join(store.paths().screens, `${name}.txt`), screen.stdout);
-      cardT = coreOnly() ? H.runCardTerminal(sys, f, cliRef()) : null;
+      cardT = coreOnly() && !drawn ? H.runCardTerminal(sys, f, cliRef()) : null;
       H.killTerminal(sys, f.terminal);
     }
-    store.update((d) => Object.assign(d.hires[name], { state: "asleep", card: cardT ? { terminal: cardT, tab: f.tab } : null, terminal: null, sleptAt: new Date().toISOString(), lastError: null, sleepNow: false }));
+    store.update((d) => Object.assign(d.hires[name], { state: "asleep", card: drawn ?? (cardT ? { terminal: cardT, tab: f.tab } : null), terminal: null, sleptAt: new Date().toISOString(), lastError: null, sleepNow: false }));
     log(cardT ? `${name}: asleep, its card terminal ${cardT} keeps its place` : live ? `${name}: asleep, no screen here for its card (its terminal is gone)` : `${name}: asleep (its terminal was not on screen, no card)`);
     return null;
   }

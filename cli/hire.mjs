@@ -17,6 +17,7 @@ import * as X from "./external.mjs";
 import * as LS from "./listens.mjs";
 import * as WT from "./waits.mjs";
 import * as ON from "./remote.mjs";
+import * as SC from "./screen.mjs";
 import * as JOB from "./job-hook.mjs";
 
 const HELP = `hire — Claude Code agents in Herdr with a name and a memory, asleep until there's work
@@ -73,7 +74,10 @@ const HELP = `hire — Claude Code agents in Herdr with a name and a memory, asl
                                         at login, so alarms ring after a restart without opening Claude Code
   hire on <machine> <command…>          the same command on another machine of this Herdr (hc machine ls),
                                         through herdr-core: what a card in that machine's space uses
-  hire repair [--cards]                 put hires back in their own space now (--cards: reopen lost cards)
+  hire repair [--cards]                 put hires back in their own space now (--cards: reopen lost cards), and draw the
+                                        cards of the core-only machines this app shows
+  hire dress [--json]                   (a core-only machine) what its hires need from the app of a machine that shows
+                                        it: their real card, their tab's and space's names
   (hire new <name> … works too)
 `;
 
@@ -147,7 +151,7 @@ async function daemonRun({ service = false } = {}) {
   process.on("SIGTERM", () => bye());
   process.on("SIGINT", () => bye());
   const guard = S.diskGuard({ notify: (t) => S.notify(sys, t), log: A.log });
-  const state = {}, version = A.version(), started = Date.now();
+  const state = {}, screenState = {}, version = A.version(), started = Date.now();
   let empty = 0;
   for (;;) {
     try {
@@ -157,7 +161,7 @@ async function daemonRun({ service = false } = {}) {
     const n = Object.keys(db.hires).length;
     empty = n || attention.wanted() ? 0 : empty + 1;
     if (S.idleExit({ empty, server, service })) break; // nobody to look after for 5 minutes
-    for (const l of S.pass({ tick: () => [...(n ? A.tick(sys) : []), ...attention.tick(sys)], repair: () => (n ? repair(sys) : []), guard, service, state })) A.log(l);
+    for (const l of S.pass({ tick: () => [...(n ? A.tick(sys) : []), ...attention.tick(sys)], repair: () => [...(n ? repair(sys) : []), ...SC.screen(sys, { state: screenState })], guard, service, state })) A.log(l);
     // the service runs the CLI from where it is installed: a new version on disk means leave and be started again
     if (service && Date.now() - (state.versionAt ?? started) > 60_000 && (state.versionAt = Date.now()) && A.version() !== version) { A.log(`daemon ${process.pid}: version ${A.version()} on disk, restarting`); bye(75); }
     const busy = Object.values(db.hires).some((f) => f.state === "falling") || Object.keys(db.hires).some((k) => store.waiting(k, { all: true }).length);
@@ -201,7 +205,12 @@ async function main(argv) {
   const sys = realSys;
   const [cmd, ...more] = argv;
   // `hire on <machine> <command…>`: the same command on another machine of this Herdr, as given (a card's hire there)
-  if (cmd === "on") return ON.onCmd(sys, more[0], more.slice(1));
+  if (cmd === "on") {
+    const code = ON.onCmd(sys, more[0], more.slice(1));
+    // woken from its card on that box: the card goes now if its Claude is already in the tab (else the next pass)
+    if (code === 0 && ["wake", "tell", "send"].includes(more[1])) { try { SC.screen(sys, { only: more[0] }).forEach((l) => A.log(l)); } catch { /* the daemon's pass does it */ } }
+    return code;
+  }
   const { pos, opt, rest } = parse(more);
   switch (cmd) {
     case undefined: case "help": case "--help": case "-h":
@@ -492,7 +501,7 @@ async function main(argv) {
         if (p && S.installed()) console.log("(the service starts it again: hire daemon off stops it for good)");
         return 0;
       }
-      if (pos[0] === "tick") { for (const l of [...A.tick(sys), ...repair(sys), ...attention.tick(sys, new Date(), { force: true })]) console.log(l); return 0; }
+      if (pos[0] === "tick") { for (const l of [...A.tick(sys), ...repair(sys), ...SC.screen(sys), ...attention.tick(sys, new Date(), { force: true })]) console.log(l); return 0; }
       if (pos[0] === "on") {
         const ref = { node: A.nodePath(), cli: A.CLI };
         if (opt["dry-run"] || opt.dry) { const r = S.on(sys, { ...ref, dry: true }); console.log(`${r.kind} → ${r.file}\n\n${r.text}`); return 0; }
@@ -516,8 +525,13 @@ async function main(argv) {
       if (age != null) console.log(`heartbeat: ${age} s ago${S.alive() ? "" : " (stale)"}`);
       return 0;
     }
+    case "dress": { // on a core-only box, asked by the app of a machine connected to it (screen.mjs)
+      if (!pos[0]) { console.log(JSON.stringify(SC.boxView({ by: typeof opt.by === "string" ? opt.by : null }))); return 0; }
+      console.log(JSON.stringify(SC.boxDressed(sys, pos[0], { card: opt.card, tab: opt.tab, current: typeof opt.current === "string" ? opt.current : "", closed: opt.closed })));
+      return 0;
+    }
     case "repair": {
-      const lines = repair(sys, { cards: Boolean(opt.cards) });
+      const lines = [...repair(sys, { cards: Boolean(opt.cards) }), ...SC.screen(sys)];
       console.log(lines.length ? lines.join("\n") : "nothing to repair");
       return 0;
     }

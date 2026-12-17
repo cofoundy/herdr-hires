@@ -123,7 +123,7 @@ Herdr mods and Claude Code plugins are trusted code, so here is all of it:
 
 ## Limits
 
-- Claude Code only. A hire lives on one machine; a card shown in a space of another machine reads and wakes it on its own machine (`hire on <machine> …`, which needs `hire` set up there). The Hires list shows this machine's hires only.
+- Claude Code only. A hire lives on one machine; a card shown in a space of another machine reads and wakes it on its own machine (`hire on <machine> …`, which needs `hire` set up there). A machine with only herdr-core (no app) can't draw cards: the daemon of a machine whose app shows it draws them there, closes them when its hire wakes and names its tab and space (`hire dress`, asked every 15 s). The Hires list shows this machine's hires only.
 - Claude Code deletes conversations after 30 days unless `cleanupPeriodDays` in `~/.claude/settings.json` says otherwise. A hire asleep longer than that can't come back: raise it (`"cleanupPeriodDays": 730`).
 - After a reboot, alarms ring once the daemon is back: open Claude Code, run any `hire` command, or look at a sleeping hire's tab.
 - A hire's card appears when its tab is shown; until then the tab is there, named `💤 <name>`.
