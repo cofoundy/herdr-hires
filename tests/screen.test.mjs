@@ -14,6 +14,7 @@ process.env.HERDR_APP_HOME = path.join(root, "herdr-app");
 process.env.HIRES_NO_DAEMON = "1";
 fs.mkdirSync(process.env.HERDR_APP_HOME, { recursive: true });
 const SC = await import("../cli/screen.mjs");
+const SG = await import("../cli/sign.mjs");
 
 /** The app here showing `box`'s spaces, and `box` answering `hire dress …` with `hires` (its own record). */
 function world({ hires, coreOnly = true, spaces }) {
@@ -42,7 +43,7 @@ function world({ hires, coreOnly = true, spaces }) {
         const f = box.hires.find((x) => x.name === there[1]);
         if (flag(there, "closed")) { f.card = null; return ok({ ok: true }); }
         f.card = { pane: flag(there, "card"), tab: flag(there, "tab"), screen: true };
-        f.sign = `${flag(there, "current") || f.name} · 💤`; // the box's sign: its tab's own name, else the hire's
+        f.sign = SG.signFor(f, { cfg: { lang: "es" }, current: flag(there, "current") }); // what the box answers
         return ok({ sign: f.sign });
       }
       return { code: 127, stdout: "", stderr: `fake: no ${cmd}` };

@@ -33,6 +33,10 @@ test("Spanish, the layer's format: the tab's own name first and «despierta …�
   assert.equal(SG.signFor({ name: "x", alarms: [{ at: "2026-12-20T09:30:00" }] }, { cfg, now, current: "PM" }), "PM · 💤 · despierta dom 20-12 09:30");
   assert.equal(SG.signFor({ name: "x", alarms: [] }, { cfg, now, current: "PM · 💤 · despierta hoy 18:00" }), "PM · 💤", "an old sign is not kept as the name");
   assert.equal(SG.signFor({ name: "x", alarms: [] }, { cfg: { template: "zz {name}{wakes}" }, now }), "zz x");
+  // a tab the app calls by its number has no name of its own: the hire's goes on its sign (17-dic, «1 · 💤» on a Mac)
+  assert.equal(SG.signFor({ name: "pm", alarms: [] }, { cfg, now, current: "1" }), "pm · 💤");
+  assert.equal(SG.signFor({ name: "pm", alarms: [] }, { cfg, now, current: "❓ 3 · 💤" }), "❓ pm · 💤");
+  assert.equal(SG.awakeName({ name: "pm" }, "12"), "pm");
 });
 
 test("the ❓ mark at the start is kept through sleep and wake", () => {
