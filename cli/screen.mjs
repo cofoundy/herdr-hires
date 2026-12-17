@@ -65,6 +65,9 @@ export function boxDressed(sys, name, { card, tab, current = "", closed } = {}) 
 
 // ── on the machine with the app ──
 
+/** A tab nobody named: the app calls it by its number (a core-only box never renamed it). */
+const unnamed = (name) => /^\d*$/.test(String(name ?? "").trim());
+
 /** A space nobody chose: unnamed or named after its folder. */
 function passing(sp, f) {
   const name = sp.name || "";
@@ -120,7 +123,7 @@ export function dressBox(sys, m, hires, app) {
         const pane = r.data?.pane;
         if (!pane) { out.push(`${m}/${f.name}: couldn't draw its card (${r.err || "no pane"})`); continue; }
         H.appDo(sys, "pane.rename", { pane, name: `${f.name} · asleep` });
-        const v = askJson(sys, m, ["dress", f.name, "--card", own(pane), "--tab", card.tab ?? f.tab, "--current", tb.name ?? ""]);
+        const v = askJson(sys, m, ["dress", f.name, "--card", own(pane), "--tab", card.tab ?? f.tab, "--current", unnamed(tb.name) ? "" : tb.name]);
         if (!v || v.closeIt) { // it woke meanwhile, or the box didn't take it: no card the box doesn't know of
           H.appDo(sys, "pane.close", { pane });
           if (!v) out.push(`${m}/${f.name}: its card is put back, ${m} didn't record it`);
@@ -139,7 +142,7 @@ export function dressBox(sys, m, hires, app) {
           askJson(sys, m, ["dress", f.name, "--closed", card.pane]);
           out.push(`${m}/${f.name}: awake, its card is closed`);
         }
-        if (/💤/.test(tb.name ?? "")) renameTab(tb, SG.awakeName(f, tb.name));
+        if (/💤/.test(tb.name ?? "") || unnamed(tb.name)) renameTab(tb, unnamed(tb.name) ? f.name : SG.awakeName(f, tb.name));
       }
       // 3. its space wears its name when it is alone there and nobody named it (a shared space keeps its own)
       const want = f.spaceName || f.name;
