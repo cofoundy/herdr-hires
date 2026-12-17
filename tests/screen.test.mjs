@@ -121,3 +121,20 @@ test("an awake hire of the box in a tab the app calls by its number gets its nam
   assert.equal(spaces[0].tabs[0].name, "seo");
   assert.equal(spaces[1].tabs[0].name, "review");
 });
+
+test("right after a wake from its card, the card goes as soon as its Claude is in the tab, not at the next pass", () => {
+  const spaces = [{ id: "box/sp1", name: "seo", folder: "/home/x/leads", machine: "box",
+    tabs: [{ id: "box/tb1", name: "seo · 💤", terminals: [] }] }];
+  const w = world({ spaces, hires: [{ name: "seo", state: "waking", space: "sp1", tab: "tb1", terminal: "t9", card: { pane: "pcard1", tab: "tb1", screen: true } }] });
+  let slept = 0;
+  w.sys.sleep = () => { if (++slept === 2) spaces[0].tabs[0].terminals.push({ terminal: "box/t9", pane: "box/p9" }); }; // the app shows it 2 s later
+  SC.afterWake(w.sys, "box");
+  assert.deepEqual(did(w, "pane.close")[0], ["--pane", "box/pcard1"]);
+  assert.equal(slept, 2, "it stops waiting once the card is closed");
+  const told = world({ spaces: [{ id: "box/sp1", name: "seo", machine: "box", tabs: [{ id: "box/tb1", name: "seo", terminals: [{ terminal: "box/t9", pane: "box/p9" }] }] }],
+    hires: [{ name: "seo", state: "awake", space: "sp1", tab: "tb1", terminal: "t9", card: null }] });
+  let waited = 0;
+  told.sys.sleep = () => { waited++; };
+  SC.afterWake(told.sys, "box");
+  assert.equal(waited, 0, "a tell to an awake hire waits for nothing");
+});

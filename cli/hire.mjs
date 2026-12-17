@@ -207,8 +207,8 @@ async function main(argv) {
   // `hire on <machine> <command…>`: the same command on another machine of this Herdr, as given (a card's hire there)
   if (cmd === "on") {
     const code = ON.onCmd(sys, more[0], more.slice(1));
-    // woken from its card on that box: the card goes now if its Claude is already in the tab (else the next pass)
-    if (code === 0 && ["wake", "tell", "send"].includes(more[1])) { try { SC.screen(sys, { only: more[0] }).forEach((l) => A.log(l)); } catch { /* the daemon's pass does it */ } }
+    // woken from its card on that box: the card goes as soon as its Claude is in the tab (else the next pass does it)
+    if (code === 0 && ["wake", "tell", "send"].includes(more[1])) { try { SC.afterWake(sys, more[0]).forEach((l) => A.log(l)); } catch { /* the daemon's pass does it */ } }
     return code;
   }
   const { pos, opt, rest } = parse(more);
