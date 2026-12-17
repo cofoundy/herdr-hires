@@ -28,7 +28,8 @@ export function adoptSession(sys, { name, session, dir, terminal, group, about, 
   if (state != null && state !== "asleep") throw new Oops("hire: --state takes only asleep (a live session is adopted with --terminal)");
   if (state === "asleep" && terminal) throw new Oops("hire: --state asleep is for a session with no terminal; drop --terminal");
   if (state !== "asleep" && (space || tab)) throw new Oops("hire: --space and --tab go with --state asleep (with --terminal they are read from Herdr)");
-  // asleep: its despertador already closed it; it keeps its space and tab (no card: the first wake or repair gives one)
+  // asleep: its despertador already closed it; it keeps its space and tab (no card: the first wake or repair gives one).
+  // A terminal whose Claude ended and left a shell is adopted stopped: repair puts its card beside that shell
   const look = terminal ? RD.liveState(sys, terminal, session) : { state: "gone" };
   // asleep with a tab: its space is the one that tab is in now (a layer's record of the space can be stale: comercial,
   // 8 Dec, kept a space id from November and its wake made a second space for its tab)
@@ -38,7 +39,7 @@ export function adoptSession(sys, { name, session, dir, terminal, group, about, 
   const d = ID.decide(sys, store.load(), { name, session, terminal, relevo, why }); // one name, one session (identity.mjs)
   const { f, was } = store.update((db) => {
     return ID.apply(db, d, {
-      name, dir: folder, about: about || "", flags, session, state: awake ? "awake" : "asleep", created: new Date().toISOString(), alarms: [],
+      name, dir: folder, about: about || "", flags, session, state: awake ? "awake" : look.state === "shell" ? "stopped" : "asleep", created: new Date().toISOString(), alarms: [],
       terminal: look.state === "gone" ? null : terminal, space: place.space, tab: place.tab,
       ...(awake ? { wokeAt: new Date().toISOString() } : { sleptAt: new Date().toISOString() }),
       ...(plain ? { plain: true } : {}), ...(group ? { group } : {}), ...(debounce != null ? { debounce: Number(debounce) } : {}),

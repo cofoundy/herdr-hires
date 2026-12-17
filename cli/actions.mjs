@@ -348,6 +348,45 @@ export function doSleep(sys, name) {
   return cardPane;
 }
 
+// ── a stopped hire keeps its place ──
+const PLACE_RETRY_MS = 60_000; // an app that didn't answer, or a card that didn't open: once a minute, not every pass
+const placeLooked = new Map(); // name → when its card was last seen in place: `herdr-app ls` once a minute, not every pass
+
+/** A hire whose Claude ended and whose terminal is gone (its pane was closed, or the machine restarted) leaves its
+ * space empty, and Herdr removes an empty space: the hire would exist with nowhere to be found. Its card takes a tab
+ * there instead, saying it stopped (Enter resumes it); a space already gone is made again with its name. A stopped
+ * hire whose Claude left a shell is repair's (its card goes beside that shell). `apps()` = this pass's `herdr-app ls`.
+ * → a log line, or null */
+export function keepPlace(sys, name, apps = () => H.appLs(sys), now = new Date()) {
+  const f = store.load().hires[name];
+  if (!f || f.state !== "stopped" || f.external || coreOnly()) return null;
+  if (f.card?.tab && now - (placeLooked.get(name) ?? 0) < PLACE_RETRY_MS) return null;
+  const app = apps();
+  if (!app) return null;
+  const spaces = (app.spaces ?? []).filter((s) => s.id && !s.machine);
+  if (f.card?.tab && spaces.some((s) => (s.tabs ?? []).some((t) => t.id === f.card.tab))) { placeLooked.set(name, +now); return null; } // it's there
+  if (f.placeTriedAt && now - Date.parse(f.placeTriedAt) < PLACE_RETRY_MS) return null;
+  store.update((d) => { if (d.hires[name]) d.hires[name].placeTriedAt = now.toISOString(); });
+  const own = f.space && spaces.find((s) => s.id === f.space);
+  let space = own?.id ?? null, first = null;
+  if (!space) {
+    const s = H.appDo(sys, "space.new", { name: f.spaceName || name, ...(f.dir ? { folder: f.dir } : {}) });
+    space = s.data?.space ?? null;
+    first = s.data?.terminal ?? null;
+    if (!space) return `${name}: stopped, and its space couldn't be made again (${s.err || "no answer"}); trying again in a minute`;
+  }
+  const sign = SG.signFor(f, { cfg: store.config().sign, now });
+  const r = H.appDo(sys, "tab.new", { mod: CARD_MOD, props: { name }, name: sign, space });
+  if (first) H.killTerminal(sys, first); // the shell space.new starts with: the card is its only tab
+  if (!r.data?.pane) return `${name}: stopped, couldn't open its card (${r.err || "no pane"}); trying again in a minute`;
+  store.update((d) => {
+    const x = d.hires[name];
+    if (x?.state === "stopped") Object.assign(x, { card: { pane: r.data.pane, tab: r.data.tab ?? null }, space, tab: r.data.tab ?? x.tab, terminal: null, sign, placeTriedAt: null });
+  });
+  paintLive();
+  return `${name}: stopped; its card keeps its place in «${own?.name || f.spaceName || name}»${own ? "" : " (its space was gone: made again)"}`;
+}
+
 // ── wake ──
 export const WAKING_S = 90; // a claimed wake with no terminal yet after this long crashed: someone else may try
 
@@ -417,6 +456,7 @@ export function tick(sys, now = new Date()) {
   }
   try { out.push(...WT.waitStep(sys, ls, (name, text, from) => P.tellQueued(name, text, { from }), now)); } catch (e) { out.push(`waits: ${e.message}`); }
   const db = store.load();
+  let app; // `herdr-app ls`, read once and only if a stopped hire needs it
   for (const f0 of Object.values(db.hires)) {
     const name = f0.name;
     try {
@@ -451,6 +491,10 @@ export function tick(sys, now = new Date()) {
       } else if (f.state === "awake" && (st === "gone" || st === "shell") && ended(sys, f, now)) {
         store.update((d) => { d.hires[name].state = "stopped"; });
         out.push(`${name}: its Claude ended (stopped)`);
+      }
+      if (st === "gone" && store.load().hires[name]?.state === "stopped") { // nowhere to be found: its card keeps its place
+        const k = keepPlace(sys, name, () => (app === undefined ? (app = H.appLs(sys)) : app), now);
+        if (k) out.push(k);
       }
       const z = S.idleStep(sys, name, { entry, ls, now, doSleep, owner: (n) => ID.reconcile(sys, n), needs: (h, q) => attention.markFromGate(sys, h, q, now) });
       if (z) out.push(z);
