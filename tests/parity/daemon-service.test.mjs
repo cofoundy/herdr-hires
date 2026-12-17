@@ -163,3 +163,13 @@ test("`hire daemon run --service` takes over from an on-demand daemon, beats, an
     service.proc?.kill("SIGTERM");
   }
 });
+
+// herdr-hires#37: a pass past SLOW_PASS_S says how long it took and where (tick or repair), so a slow sleep is traced.
+test("a slow pass says how long it took, split in tick and repair; a quick one says nothing", () => {
+  const guard = { fail() {}, ok() {}, full: false };
+  let ms = 0;
+  const clock = () => ms;
+  const slow = S.pass({ tick: () => { ms += 6100; return []; }, repair: () => { ms += 900; return []; }, guard, state: {}, clock });
+  assert.deepEqual(slow, ["slow pass: 7.0 s (tick 6.1 s, repair 0.9 s)"]);
+  assert.deepEqual(S.pass({ tick: () => { ms += 300; return ["x"]; }, guard, state: {}, clock }), ["x"]);
+});

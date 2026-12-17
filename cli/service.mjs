@@ -11,6 +11,7 @@ import * as store from "./store.mjs";
 export const LABEL = "herdr-hires";
 export const BEAT_S = 120; // the daemon is alive while its heartbeat is newer than this
 export const BEAT_EVERY_S = 10;
+export const SLOW_PASS_S = 5; // past this a pass says how long it took and where: a hire asked to sleep waits for it
 export const IDLE_TICKS = 150; // an on-demand daemon with nobody to look after leaves after this many ticks (5 min)
 export const ON_WAIT_S = 45; // `on` = it beats, not that the service manager accepted it
 const BOOTSTRAP_TRIES = 8; // launchd's bootout returns before it lets go of the old job
@@ -232,7 +233,7 @@ export function diskGuard({ notify, log }) {
 }
 
 /** A pass: heartbeat (every BEAT_EVERY_S), then the tick, then repair (each when due). Returns the lines to log. */
-export function pass({ tick, repair = () => [], guard, service = false, state = {}, now = Date.now() }) {
+export function pass({ tick, repair = () => [], guard, service = false, state = {}, now = Date.now(), clock = Date.now }) {
   let failed = null;
   const keep = (e) => { if (!noSpace(e)) throw e; failed ??= e; };
   // while the disk is full every pass tries to write, so the first pass that can write ends the streak
@@ -240,13 +241,18 @@ export function pass({ tick, repair = () => [], guard, service = false, state = 
     try { beat({ service, now: new Date(now) }); state.beatAt = now; } catch (e) { keep(e); }
   }
   const lines = [];
+  const t0 = clock();
+  let t1 = t0;
   try { // a heartbeat that couldn't be saved doesn't stop the watching
     lines.push(...tick());
+    t1 = clock();
     if (!state.repairAt || now - state.repairAt >= 15_000) {
       state.repairAt = now;
       lines.push(...repair());
     }
   } catch (e) { keep(e); }
+  const t2 = clock(), s = (ms) => (ms / 1000).toFixed(1);
+  if (t2 - t0 > SLOW_PASS_S * 1000) lines.push(`slow pass: ${s(t2 - t0)} s (tick ${s(t1 - t0)} s, repair ${s(t2 - t1)} s)`);
   const nospace = lines.find(noSpaceLine); // tick turns a hire's error into a line: ENOSPC arrives as text
   if (nospace) failed ??= new Error(nospace);
   if (failed) guard.fail(failed); else guard.ok();
