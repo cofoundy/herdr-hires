@@ -259,3 +259,22 @@ test("a mute Claude (hc sees a shell, no status) counts down by its screen and s
   A.tick(h.sys, min(t0, 10.1));
   assert.equal(get("mute").state, "asleep");
 });
+
+// herdr-hires#37: a gate runs inside the daemon's pass, so a slow one holds every hire waiting on that pass (a
+// `sleep --now` was seen taking 19 s where it takes 2). The log names the hire whose gate was slow, each time.
+test("a slow before_sleep is named in the log with how long it took, passing or not", () => {
+  const h = herdr();
+  let ms = 0;
+  h.sys.now = () => ms;
+  const run = h.sys.exec;
+  h.sys.exec = (cmd, args, opts) => { if (cmd === "env") ms += 4200; return run(cmd, args, opts); };
+  store.saveConfig({ before_sleep: "exit 1" });
+  born(h, "slowgate", { idle_sleep: 10 });
+  const t0 = new Date();
+  A.tick(h.sys, t0);
+  const no = A.tick(h.sys, min(t0, 10.1));
+  assert.ok(no.some((l) => /slowgate: stays awake, before_sleep said no: .* \(its before_sleep took 4\.2 s\)/.test(l)), no.join("\n"));
+  store.saveConfig({ before_sleep: "true" });
+  const yes = A.tick(h.sys, min(t0, 15.2));
+  assert.ok(yes.some((l) => /slowgate: asleep after 10 min idle \(its before_sleep took 4\.2 s\)/.test(l)), yes.join("\n"));
+});

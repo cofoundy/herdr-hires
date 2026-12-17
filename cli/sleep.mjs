@@ -16,6 +16,7 @@ import * as AT from "./attention.mjs";
 
 export const RETRY_S = 300; // a before_sleep that said no isn't asked again for 5 min (REINTENTO_CIERRE_S)
 export const GATE_TIMEOUT_MS = 60_000; // as long as the toolkit gives closeout.py
+export const SLOW_GATE_MS = 3_000; // a gate runs inside the daemon's pass: past this, every hire waiting on that pass waits for it
 export const CARD_LINES_MAX = 6; // more than this and the card's buttons fall out of a short pane (dormida's TOPE)
 
 // ── config: per hire (its record) over global (config.json); off by default ──
@@ -66,12 +67,14 @@ export function holdForKids(name, f, ls) {
 export function runBeforeSleep(sys, f, cfg = store.config()) {
   const cmd = beforeSleepCmd(f, cfg);
   if (!cmd) return { ok: true, out: "" };
+  const clock = sys.now ?? Date.now, t0 = clock();
   const r = sys.exec("env", [`HIRE_SESSION=${f.session ?? ""}`, `HIRE_NAME_OF=${f.name}`, `HIRE_DIR=${f.dir ?? ""}`,
     "/bin/sh", "-c", `cd -- "$HIRE_DIR" 2>/dev/null; ${cmd}`], { timeout: GATE_TIMEOUT_MS });
+  const ms = clock() - t0;
   const lines = `${r.stdout ?? ""}\n${r.stderr ?? ""}`.split("\n").map((l) => l.trim()).filter(Boolean);
   const out = R.oneLine(lines.slice(-4).join(" · ") || `exit ${r.code}`, 300);
   const needs = r.code === 0 ? null : needsLine(lines);
-  return { ok: r.code === 0, out, ...(needs ? { needs } : {}) };
+  return { ok: r.code === 0, out, ms, ...(needs ? { needs } : {}) };
 }
 
 /** A gate's «te_toca: <what>» line: something its person has to do before it may sleep (needs you). → text or null */
@@ -85,8 +88,8 @@ export function mayFallAsleep(sys, f, ls, cfg = store.config()) {
   const kids = childrenWorking(f.terminal, ls);
   if (kids.length) return { ok: false, why: `${kids.length} agent${kids.length === 1 ? "" : "s"} of its own still working (${kids.join(", ")})`, kids };
   const g = runBeforeSleep(sys, f, cfg);
-  if (!g.ok) return { ok: false, why: `before_sleep said no: ${g.out}`, gate: true, needs: g.needs ?? null };
-  return { ok: true };
+  if (!g.ok) return { ok: false, why: `before_sleep said no: ${g.out}`, gate: true, needs: g.needs ?? null, ms: g.ms };
+  return { ok: true, ms: g.ms };
 }
 
 // ── what the countdown sees ──
@@ -138,15 +141,17 @@ export function idleStep(sys, name, { entry, ls, now = new Date(), doSleep, owne
   if (own === "rebound") return `${name}: its terminal runs a new session after a /clear; the name follows it`;
   if (own === "released") return `${name}: its terminal runs another session; let go of it (not killed)`;
   const may = mayFallAsleep(sys, f, ls, cfg);
+  // a slow gate holds the whole pass (a hire asked to sleep --now waits behind it): said every time, to find which one
+  const slow = may.ms > SLOW_GATE_MS ? ` (its before_sleep took ${(may.ms / 1000).toFixed(1)} s)` : "";
   if (!may.ok && may.needs && needs) needs(f, may.needs); // «te_toca: …» from before_sleep: ❓ as attention marks it
   if (!may.ok) {
     const retry = new Date(now.getTime() + (may.gate ? RETRY_S * 1000 : 0));
     store.update((d) => { if (d.hires[name]) Object.assign(d.hires[name], { lastError: may.why, sleepRetryAt: may.gate ? retry.toISOString() : null }); });
-    return f.lastError === may.why ? null : `${name}: stays awake, ${may.why}`;
+    return f.lastError === may.why && !slow ? null : `${name}: stays awake, ${may.why}${slow}`;
   }
   store.update((d) => { if (d.hires[name]) Object.assign(d.hires[name], CLEAR, { why: d.hires[name].why || "", sleptBy: "idle" }); });
   doSleep(sys, name);
-  return `${name}: asleep after ${mins} min idle`;
+  return `${name}: asleep after ${mins} min idle${slow}`;
 }
 
 // ── card lines: what a layer above wants the card to say under "waiting for" ──
