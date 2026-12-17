@@ -92,13 +92,27 @@ export function screen(sys, { state = {}, now = Date.now(), only = null } = {}) 
     const v = askJson(sys, m, ["dress", "--json", "--by", os.hostname()]);
     if (!v) { state.skip[m] = now + DOWN_MS; continue; } // not answering, or an engine with no `dress`
     if (!v.coreOnly) { state.skip[m] = now + APP_MS; continue; } // it has its own app: it dresses its own hires
-    out.push(...dressBox(sys, m, v.hires ?? [], app));
+    out.push(...dressBox(sys, m, v.hires ?? [], app, state));
+  }
+  return out;
+}
+
+/** Right after `hire on <m> wake|tell`: its card goes as soon as its Claude is in the tab, as on a machine with the
+ * app, instead of at the next pass. Waits only while a woken hire's card is still there (`tries` reads, 1 s apart). */
+export function afterWake(sys, m, { tries = 10, wait = 1000 } = {}) {
+  const out = [];
+  for (let i = 0; i < tries; i++) {
+    const state = {};
+    out.push(...screen(sys, { only: m, state }));
+    if (!state.pending?.length) break;
+    sys.sleep(wait);
   }
   return out;
 }
 
 /** What `m`'s hires need on this screen, done with `m`'s ids as this app shows them (`<m>/<id>`). */
-export function dressBox(sys, m, hires, app) {
+export function dressBox(sys, m, hires, app, state = {}) {
+  state.pending = []; // woken hires whose card waits for their Claude to be in the tab
   const at = (id) => (id ? `${m}/${id}` : null);
   const own = (id) => (String(id ?? "").startsWith(`${m}/`) ? id.slice(m.length + 1) : id);
   const spaces = (app.spaces ?? []).filter((s) => s.machine === m);
@@ -134,6 +148,8 @@ export function dressBox(sys, m, hires, app) {
         out.push(`${m}/${f.name}: its card is drawn (it had a text card)`);
       } else if (f.state === "asleep" && card.screen) {
         renameTab(tb, f.sign); // its sign follows its alarms on the box
+      } else if (awake && card.screen && card.pane && !(tb.terminals ?? []).some((x) => x.terminal === at(f.terminal))) {
+        state.pending.push(f.name);
       } else if (awake && f.terminal && (tb.terminals ?? []).some((x) => x.terminal === at(f.terminal))) {
         // 2. woken: its Claude is in the tab, so its card goes (before, closing it would have emptied the tab)
         if (card.screen && card.pane) {
