@@ -18,6 +18,7 @@ import * as A from "./actions.mjs";
 import { Oops } from "./oops.mjs";
 import * as ID from "./identity.mjs";
 import * as CP from "./copies.mjs";
+import * as AT from "./attention.mjs";
 
 export const ABRIR_S = 180; // a woken Claude not ready after this long: its reason goes on `opening.problem` (the
 // message waiting that long is attention's "stuck", which tells the person: one owner for that notice)
@@ -143,7 +144,9 @@ export function openingStep(sys, name, now = new Date()) {
   const f = store.load().hires[name];
   const op = f?.opening;
   if (!op) return [];
-  const look = RD.liveState(sys, op.terminal, f.session);
+  let look = RD.liveState(sys, op.terminal, f.session);
+  // the daemon's own «not delivered» mark landed before this Claude was ready: it steps aside, as in deliver.mjs (#44)
+  if (look.state === "blocked" && AT.yieldMark(sys, op.terminal)) look = { ...look, state: "idle" };
   if (look.state === "idle") {
     const msgs = store.waiting(name, { now });
     if (!DL.deliverNow(sys, { ...f, terminal: op.terminal }, msgs, { wake: true, reported: look.reported, turn: look.turn, now })) {
