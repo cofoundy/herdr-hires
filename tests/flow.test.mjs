@@ -197,3 +197,23 @@ test("setup counts as done only while its mods are in place (a reinstall can rem
   for (const m of [A.CARD_MOD, A.ROSTER_MOD]) fs.rmSync(path.join(mods, m), { recursive: true, force: true });
   assert.equal(A.setupIntact(), false);
 });
+
+test("a waking hire whose only block is the daemon's own mark still gets its message (#44)", () => {
+  const h = fakeHerdr();
+  h.sys.writeTty = (tty, osc) => { h.osc = osc; for (const t of Object.values(h.terminals)) if (t.status?.msg) t.status = "done"; return true; };
+  const exec = h.sys.exec;
+  h.sys.exec = (cmd, args, o) => (cmd === "ps" ? { code: 0, stdout: "ttys001\n", stderr: "" } : exec(cmd, args, o));
+  const f = A.create(h.sys, { name: "marked", dir: root });
+  process.env.HIRE_NAME = "marked";
+  A.sleepRequest(h.sys, { why: "later", until: "+1m" });
+  delete process.env.HIRE_NAME;
+  idle(h, f.terminal, 1); A.tick(h.sys); A.tick(h.sys);
+  A.tick(h.sys, new Date(Date.now() + 61e3));
+  const c = get("marked");
+  assert.equal(c.state, "waking");
+  Object.assign(h.terminals[c.terminal], { status: { state: "blocked", msg: "❓ marked: a message hasn't reached it" }, turn: 2, foreground: { argv: ["claude"], pid: 4242 } });
+  A.tick(h.sys, new Date(Date.now() + 62e3));
+  assert.equal(get("marked").state, "awake", "its own mark must not hold the wake");
+  assert.match(h.sent.at(-1)[1], /^⏰ alarm: later/);
+  A.forget(h.sys, "marked");
+});
