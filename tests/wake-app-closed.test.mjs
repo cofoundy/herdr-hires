@@ -64,7 +64,7 @@ function otherMachine(h) {
     if (cmd === "herdr-app") {
       did.push(args.slice(1));
       const pane = args[1] === "pane.close" ? args[3] : null; // what Herdr answers for a pane it doesn't have
-      return pane && !h.panes[pane.slice(4)] ? { code: 1, stdout: JSON.stringify({ error: `no pane ""` }), stderr: "" } : ok({});
+      return pane && !h.panes[pane.slice(4)] ? { code: 1, stdout: JSON.stringify({ error: 'no pane "' + pane + '"' }), stderr: "" } : ok({});
     }
     const there = args.slice(args.indexOf("--") + 5);
     if (there[1] === "--json") return ok(SC.boxView(h.sys, { by: "mac" }));

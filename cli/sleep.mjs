@@ -113,6 +113,9 @@ export function idleView(sys, f, entry) {
   return { st, turn };
 }
 
+/** Did it really fall asleep? `doSleep` leaves it awake when it can't put its card. */
+export const isAsleep = (name) => store.load().hires[name]?.state === "asleep";
+
 // ── the idle countdown, one step per daemon pass ──
 const CLEAR = { idleSince: null, idleTurn: null, sleepsAt: null, sleepRetryAt: null };
 
@@ -151,6 +154,7 @@ export function idleStep(sys, name, { entry, ls, now = new Date(), doSleep, owne
   }
   store.update((d) => { if (d.hires[name]) Object.assign(d.hires[name], CLEAR, { why: d.hires[name].why || "", sleptBy: "idle" }); });
   doSleep(sys, name);
+  if (!isAsleep(name)) return null; // it said why in the log (#72)
   return `${name}: asleep after ${mins} min idle${slow}`;
 }
 

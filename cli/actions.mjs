@@ -305,10 +305,12 @@ export function doSleep(sys, name) {
   const f = need(store.load(), name);
   const place = f.terminal ? H.placeOf(sys, f.terminal) : null;
   if (!place) {
-    // its terminal still runs (a core-only box has no screen to put a card on, or it was parked): it goes, or "asleep"
-    // would leave its Claude running. With an app that didn't answer, it stays awake and the next tick tries again.
+    // its terminal still runs (no screen here to put a card on, or it was parked): it goes, or "asleep" would leave its
+    // Claude running. An app that is closed (#72) is no screen, as on a core-only box; one that didn't answer may still
+    // be there: it stays awake and the next tick tries again.
     const live = f.terminal ? H.hcGet(sys, f.terminal) : null;
-    if (live && !coreOnly() && H.appLs(sys) == null) {
+    const noScreen = coreOnly() || H.appClosed(sys);
+    if (live && !noScreen && H.appLs(sys) == null) {
       store.update((d) => Object.assign(d.hires[name], { state: "awake", lastError: "no card: the Herdr app didn't answer" }));
       log(`${name}: stays awake, the Herdr app didn't answer`);
       return null;
@@ -316,14 +318,16 @@ export function doSleep(sys, name) {
     let cardT = null;
     // a card the app of another machine drew in its tab is still there (it woke and slept again before that machine
     // closed it): it shows it again, no text card beside it (screen.mjs)
-    const drawn = coreOnly() && f.card?.screen ? f.card : null;
+    const drawn = noScreen && f.card?.screen ? f.card : null;
+    const labels = live?.labels ?? {}; // where it is now: its person may have moved it
+    const at = { space: labels["herdr.space"] ?? f.space, tab: labels["herdr.tab"] ?? f.tab };
     if (live) {
       const screen = sys.exec("hc", ["read", f.terminal, "--lines", "0"]);
       if (screen.code === 0) store.writeAtomic(path.join(store.paths().screens, `${name}.txt`), screen.stdout);
-      cardT = coreOnly() && !drawn ? H.runCardTerminal(sys, f, cliRef()) : null;
+      cardT = noScreen && !drawn ? H.runCardTerminal(sys, { ...f, ...at }, cliRef()) : null;
       H.killTerminal(sys, f.terminal);
     }
-    store.update((d) => Object.assign(d.hires[name], { state: "asleep", card: drawn ?? (cardT ? { terminal: cardT, tab: f.tab } : null), terminal: null, sleptAt: new Date().toISOString(), lastError: null, sleepNow: false }));
+    store.update((d) => Object.assign(d.hires[name], { state: "asleep", card: drawn ?? (cardT ? { terminal: cardT, tab: at.tab } : null), ...(cardT ? at : {}), terminal: null, sleptAt: new Date().toISOString(), lastError: null, sleepNow: false }));
     log(cardT ? `${name}: asleep, its card terminal ${cardT} keeps its place` : live ? `${name}: asleep, no screen here for its card (its terminal is gone)` : `${name}: asleep (its terminal was not on screen, no card)`);
     return null;
   }
@@ -483,7 +487,7 @@ export function tick(sys, now = new Date()) {
           const kids = seen >= need ? S.holdForKids(name, f, ls) : null; // its own agents still working: not yet
           if (seen >= need && WT.held(f, now)) { if (f.lastError !== HELD) { store.update((d) => { d.hires[name].lastError = HELD; }); out.push(`${name}: ${HELD}`); } }
           else if (kids !== null) { if (kids) out.push(kids); }
-          else if (seen >= need) { doSleep(sys, name); out.push(`${name}: asleep`); }
+          else if (seen >= need) { doSleep(sys, name); if (S.isAsleep(name)) out.push(`${name}: asleep`); } // if not, it said why
           else store.update((d) => { d.hires[name].idleSeen = seen; });
         } else if (st === "gone" || st === "shell") {
           doSleep(sys, name); out.push(`${name}: asleep (its Claude had ended)`);
