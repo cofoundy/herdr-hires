@@ -2,6 +2,7 @@
 // what Herdr can leave behind: a hire that woke in a new space because the app didn't answer in time goes back to
 // its own; the card tab of a hire that is awake elsewhere is closed, and so is a card pane left beside its terminal; a hire whose Claude ended and left a bare
 // shell (Claude exited, or the machine restarted and herdr-core revived the terminal) shows its card again.
+// A card this app wasn't open to draw (a text one holds its tab) is drawn once it opens again (#72).
 // `hire repair --cards` also reopens, once and by hand, the card of a sleeping hire whose tab is gone.
 // Ported from cofoundy-toolkit sesiones.py (reparar_lugares, mover_terminal, limpiar_huerfanos, tarjetas_reabrir).
 import path from "node:path";
@@ -9,6 +10,7 @@ import * as store from "./store.mjs";
 import * as R from "./rules.mjs";
 import * as H from "./herdr.mjs";
 import * as A from "./actions.mjs";
+import * as SC from "./screen.mjs";
 
 /** Moves a live terminal to another space and tab without touching its program: `terminal.park` takes its pane
  * away (an emptied space goes), the herdr.space/tab labels adopt it where asked, `hc keep` gives back what park
@@ -50,6 +52,22 @@ export function repair(sys, { cards = false } = {}) {
     try {
       const where = f.terminal ? locate(f.terminal) : null;
       const st = f.terminal ? R.terminalState(ls[f.terminal]) : "gone";
+      if (f.card?.screen && f.card.pane) { // drawn by another machine while this app was closed: it is this one's now
+        store.update((d) => { const c = d.hires[f.name]?.card; if (c?.pane === f.card.pane) delete c.screen; });
+      }
+      const text = f.state === "asleep" && f.card?.terminal && !f.card.pane && !SC.claimed(f.card) ? locate(f.card.terminal) : null;
+      if (text) { // it fell asleep with this app closed
+        const beside = text.tb.terminals.find((x) => x.terminal === f.card.terminal).pane;
+        const r = H.appDo(sys, "pane.split", { pane: beside, direction: "right", mod: A.CARD_MOD, props: { name: f.name } });
+        const pane = r.data?.pane;
+        if (!pane) { out.push(`${f.name}: couldn't draw its card (${r.err || "no pane"})`); continue; }
+        H.appDo(sys, "pane.rename", { pane, name: `${f.name} · asleep` });
+        const v = SC.boxDressed(sys, f.name, { card: pane, tab: text.tb.id, current: text.tb.name ?? "", own: true });
+        if (v.closeIt) { H.closePane(sys, pane); continue; } // it woke meanwhile
+        H.appDo(sys, "tab.rename", { id: text.tb.id, name: v.sign });
+        out.push(`${f.name}: its card is drawn (it had a text card)`);
+        continue;
+      }
       if (f.state === "awake" && where && st !== "gone") {
         // 1. it woke far from home: its terminal goes back to its own space; the passing one, now empty, goes
         const home = f.space && spaces.find((s) => s.id === f.space);

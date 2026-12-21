@@ -21,24 +21,27 @@ export const CLAIM_S = 60; // a card one screen is putting in is that screen's f
 
 // ── on the core-only box (what `hire on <box> dress …` runs there) ──
 
+/** Is a screen (other than `by`) putting this card in right now? */
+export const claimed = (card, { by = null, now = new Date() } = {}) =>
+  Boolean(card?.dressing?.by && card.dressing.by !== by && now - Date.parse(card.dressing.at ?? 0) < CLAIM_S * 1000);
+
 /** `hire dress --json --by <screen>`: what its hires need from a screen. A sleeping hire with a text card is claimed
  * for that screen (`claimed`), so two screens never put two cards. A box whose app is open says so and nothing else;
  * with it closed, the cards that app drew are the screen's to close (`screen`). */
 export function boxView(sys, { by, now = new Date() } = {}) {
   const closed = !A.coreOnly() && H.appClosed(sys);
   if (!A.coreOnly() && !closed) return { coreOnly: false };
-  const fresh = (c) => c?.by && c.by !== by && now - Date.parse(c.at ?? 0) < CLAIM_S * 1000;
-  const wants = (f) => f.state === "asleep" && f.card?.terminal && !f.card.pane && !fresh(f.card.dressing);
-  let claimed = [];
+  const wants = (f) => f.state === "asleep" && f.card?.terminal && !f.card.pane && !claimed(f.card, { by, now });
+  let mine = [];
   if (by && Object.values(store.load().hires).some(wants)) {
-    claimed = store.update((d) => Object.values(d.hires).filter(wants).map((f) => {
+    mine = store.update((d) => Object.values(d.hires).filter(wants).map((f) => {
       f.card.dressing = { by, at: now.toISOString() };
       return f.name;
     }));
   }
   const hires = Object.values(store.load().hires).filter((f) => !f.external).map((f) => ({
     name: f.name, state: f.state, dir: f.dir ?? null, space: f.space ?? null, tab: f.tab ?? null, terminal: f.terminal ?? null,
-    card: closed && f.card?.pane ? { ...f.card, screen: true } : f.card ?? null, sign: f.sign ?? null, spaceName: f.spaceName ?? null, claimed: claimed.includes(f.name),
+    card: closed && f.card?.pane ? { ...f.card, screen: true } : f.card ?? null, sign: f.sign ?? null, spaceName: f.spaceName ?? null, claimed: mine.includes(f.name),
   }));
   return { coreOnly: true, hires };
 }
@@ -46,7 +49,7 @@ export function boxView(sys, { by, now = new Date() } = {}) {
 /** `hire dress <name> --card <pane> --tab <tab> [--current <tab's name>]`: a screen put its card in its tab; its text
  * card ends. → {sign} (what its tab says now), or {closeIt} when it woke meanwhile (the screen takes its card back).
  * `hire dress <name> --closed <pane>`: the screen closed that card (it is awake). */
-export function boxDressed(sys, name, { card, tab, current = "", closed } = {}) {
+export function boxDressed(sys, name, { card, tab, current = "", closed, own = false } = {}) {
   if (closed) {
     store.update((d) => { const x = d.hires[name]; if (x?.card?.pane === closed) x.card = null; });
     return { ok: true };
@@ -57,12 +60,12 @@ export function boxDressed(sys, name, { card, tab, current = "", closed } = {}) 
     if (!x || x.state !== "asleep") return { closeIt: true };
     const old = x.card?.terminal ?? null;
     const sign = SG.signFor(x, { cfg: store.config().sign, current });
-    x.card = { pane: card, tab: tab || x.card?.tab || x.tab, screen: true };
+    x.card = { pane: card, tab: tab || x.card?.tab || x.tab, ...(own ? {} : { screen: true }) }; // own: drawn by the app of this machine
     x.sign = sign;
     return { sign, old };
   });
   if (r.old) H.killTerminal(sys, r.old);
-  if (!r.closeIt) A.log(`${name}: a screen drew its card ${card}${r.old ? `; its text card ${r.old} ended` : ""}`);
+  if (!r.closeIt) A.log(`${name}: ${own ? "the app" : "a screen"} drew its card ${card}${r.old ? `; its text card ${r.old} ended` : ""}`);
   return r.closeIt ? { closeIt: true } : { sign: r.sign };
 }
 
