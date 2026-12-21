@@ -85,10 +85,10 @@ Hires learn all of this from their system prompt and the plugin's `sleep` skill,
 
 **A nap you can cancel.** A hire falls asleep only when its turn ends. If you write to it before that, it stays awake.
 
-**Flags for unattended wakes.** A hire that wakes up alone will stop at the first permission prompt, and Herdr shows it as waiting for you. To let it act alone, give it flags when you hire it; they're replayed on every wake:
+**Flags for unattended wakes.** Flags you give when you hire it are replayed on every wake. Leave out `--permission-mode`: the hire then wakes in your `defaultMode` from settings (auto mode, if you use it). Forcing `acceptEdits` keeps it in that lower mode on every wake. Pass a mode only if your settings don't already have the one you want:
 
 ```sh
-hire scout --about "..." -- --permission-mode acceptEdits
+hire scout --about "..." -- --model sonnet
 ```
 
 ## Webhooks

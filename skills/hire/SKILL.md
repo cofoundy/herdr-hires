@@ -25,8 +25,8 @@ hire forget scout                                 # the conversation stays in Cl
 ```
 
 - Names are lowercase letters, digits and dashes. Pick one that says the job (`ci-watcher`, `pr-buddy`).
-- Extra Claude Code flags for every start and wake go after `--` on `new` (for example `-- --permission-mode acceptEdits`).
-  Without one, a hire that wakes alone stops at the first permission prompt; Herdr shows it as waiting for you.
+- Extra Claude Code flags for every start and wake go after `--` on `new`. Leave out `--permission-mode`: the hire then wakes
+  in the person's `defaultMode` from settings (auto mode, if they use it); forcing `acceptEdits` pins it below that on every wake.
 - A new folder shows Claude Code's "trust this folder?" question on the hire's first start: answer it in its tab.
 - Messages from another hire arrive signed with its name, so hires can hand work to each other:
   inside a hire, `hire tell <other> "…"` is all it takes.
