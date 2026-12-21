@@ -40,6 +40,12 @@ export function hcLs(sys) {
 }
 export const hcGet = (sys, t) => json(sys.exec("hc", ["get", t, "--json"]));
 export const appLs = (sys) => json(sys.exec("herdr-app", ["ls"]));
+/** This machine has the app but its window is closed (nobody opened it after a restart). Not one that is slow: only the
+ * app's own «no Herdr window» says so. */
+export const appClosed = (sys) => {
+  const r = sys.exec("herdr-app", ["ls"]);
+  return r.code !== 0 && /no Herdr window/i.test(r.stderr || r.stdout || "");
+};
 export const appDo = (sys, cmd, args) => {
   const flat = [];
   for (const [k, v] of Object.entries(args)) if (v !== undefined && v !== null) flat.push(`--${k}`, typeof v === "string" ? v : JSON.stringify(v));

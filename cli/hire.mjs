@@ -526,7 +526,7 @@ async function main(argv) {
       return 0;
     }
     case "dress": { // on a core-only box, asked by the app of a machine connected to it (screen.mjs)
-      if (!pos[0]) { console.log(JSON.stringify(SC.boxView({ by: typeof opt.by === "string" ? opt.by : null }))); return 0; }
+      if (!pos[0]) { console.log(JSON.stringify(SC.boxView(sys, { by: typeof opt.by === "string" ? opt.by : null }))); return 0; }
       console.log(JSON.stringify(SC.boxDressed(sys, pos[0], { card: opt.card, tab: opt.tab, current: typeof opt.current === "string" ? opt.current : "", closed: opt.closed })));
       return 0;
     }

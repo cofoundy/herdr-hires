@@ -107,16 +107,16 @@ test("a screen draws its card: the box records it, ends its text card, wakes in 
   A.tick(h.sys);
   const text = get("radar").card.terminal;
 
-  const one = SC.boxView({ by: "mac" }).hires.find((x) => x.name === "radar");
+  const one = SC.boxView(h.sys, { by: "mac" }).hires.find((x) => x.name === "radar");
   assert.equal(one.claimed, true, "the first screen that asks draws it");
-  assert.equal(SC.boxView({ by: "arch" }).hires.find((x) => x.name === "radar").claimed, false, "a second screen doesn't, for a minute");
-  assert.equal(SC.boxView({ by: "mac" }).hires.find((x) => x.name === "radar").claimed, true);
+  assert.equal(SC.boxView(h.sys, { by: "arch" }).hires.find((x) => x.name === "radar").claimed, false, "a second screen doesn't, for a minute");
+  assert.equal(SC.boxView(h.sys, { by: "mac" }).hires.find((x) => x.name === "radar").claimed, true);
 
   const r = SC.boxDressed(h.sys, "radar", { card: "pc1", tab: f.tab, current: "3" });
   assert.equal(r.sign, "💤 radar");
   assert.deepEqual(get("radar").card, { pane: "pc1", tab: f.tab, screen: true });
   assert.equal(h.terminals[text], undefined, "its text card ends");
-  assert.equal(SC.boxView({ by: "arch" }).hires.find((x) => x.name === "radar").claimed, false, "drawn: nobody draws it again");
+  assert.equal(SC.boxView(h.sys, { by: "arch" }).hires.find((x) => x.name === "radar").claimed, false, "drawn: nobody draws it again");
 
   A.tell(h.sys, "radar", "hola", { from: "ana" });
   const w = get("radar");

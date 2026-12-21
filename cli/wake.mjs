@@ -4,8 +4,9 @@
 //   2. Claude is resumed with NO message in its argv. The messages stay in the inbox until the woken Claude is ready
 //      (idle for hc, or for a mute terminal: its prompt on screen and its session file), and only then are typed in
 //      and marked delivered: a `--resume` that dies loses nothing.
-//   3. Where: beside its card (same tab); else in the tab its Claude left a shell in; else in its own tab if it is still
-//      there (a session adopted asleep, its card closed by the layer); else in the space `place_cmd`
+//   3. Where: beside its card (same tab); else in the tab its Claude left a shell in; else in its card's tab without
+//      the app (closed or busy, #69); else, with no card, in its own tab if it is still there (a session adopted
+//      asleep, its card closed by the layer); else in the space `place_cmd`
 //      names (found by name, or made with that name); else its own space; else a new one. Never focused.
 import * as store from "./store.mjs";
 import * as R from "./rules.mjs";
@@ -91,6 +92,13 @@ export function wakeHire(sys, name, now = new Date()) {
       t = H.appDo(sys, "pane.split", { pane: place.pane, direction: "right", argv }).data?.terminal ?? null;
       if (t) { H.killTerminal(sys, left); tab = place.tab; space = place.space; }
     }
+  }
+  if (!t && f.card?.pane && f.card.tab && !f.card.screen) { // the app didn't split it (closed here, or busy): herdr-core
+    // opens it in the card's tab all the same, where its person is looking, unless the app says that tab is gone. The
+    // card stays on record: repair closes it, or the screen of the machine showing this one (screen.mjs)
+    const sp = H.appLs(sys) ? H.spaceOfTab(sys, f.card.tab, space) : space;
+    t = sp ? H.runInTab(sys, f, argv, { space: sp, tab: f.card.tab }) : null;
+    if (t) { tab = f.card.tab; space = sp; }
   }
   if (!t && !f.card?.pane && f.tab && H.tabName(sys, f.tab) != null) { // its tab is still there with no card (adopted asleep): in it,
     space = H.spaceOfTab(sys, f.tab, f.space) ?? f.space; // in the space that tab is in, never a stale one (Herdr would make it)
