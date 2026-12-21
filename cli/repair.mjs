@@ -80,7 +80,7 @@ export function repair(sys, { cards = false } = {}) {
         // hire's card is how it shows here: never closed.
         if (f.card?.pane && !f.external) {
           const open = !f.card.tab || spaces.some((s) => (s.tabs ?? []).some((t) => t.id === f.card.tab));
-          const r = open ? H.appDo(sys, "pane.close", { pane: f.card.pane }) : { ok: true };
+          const r = open ? H.closePane(sys, f.card.pane) : { ok: true };
           if (r.ok) {
             store.update((d) => { const x = d.hires[f.name]; if (x?.card?.pane === f.card.pane) x.card = null; });
             if (open) out.push(`${f.name}: closed its card beside its terminal (it is awake)`);

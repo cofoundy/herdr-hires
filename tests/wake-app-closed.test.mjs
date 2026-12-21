@@ -61,7 +61,11 @@ function otherMachine(h) {
   const sys = { sleep() {}, exec(cmd, args) {
     const ok = (o) => ({ code: 0, stdout: JSON.stringify(o), stderr: "" });
     if (cmd === "herdr-app" && args[0] === "ls") return ok(app);
-    if (cmd === "herdr-app") { did.push(args.slice(1)); return ok({}); }
+    if (cmd === "herdr-app") {
+      did.push(args.slice(1));
+      const pane = args[1] === "pane.close" ? args[3] : null; // what Herdr answers for a pane it doesn't have
+      return pane && !h.panes[pane.slice(4)] ? { code: 1, stdout: JSON.stringify({ error: `no pane ""` }), stderr: "" } : ok({});
+    }
     const there = args.slice(args.indexOf("--") + 5);
     if (there[1] === "--json") return ok(SC.boxView(h.sys, { by: "mac" }));
     return ok(SC.boxDressed(h.sys, there[1], { closed: there[there.indexOf("--closed") + 1] }));
@@ -122,6 +126,20 @@ test("its card's tab is really gone (the app says so): a new tab in its space, a
   delete h.spaces[card.space].tabs[card.tab];
   const t = wakeIt(h);
   assert.notEqual(tabOf(h, t), card.tab);
+  A.forget(h.sys, "scout");
+});
+
+test("awake with a card on record whose tab is gone: it is forgotten, not asked to close for ever", () => {
+  const h = herdr();
+  const card = asleep(h);
+  delete h.panes[card.pane];
+  delete h.spaces[card.space].tabs[card.tab];
+  h.fail = () => CLOSED;
+  wakeIt(h); // herdr-core makes its tab again
+  store.update((d) => { d.hires.scout.card = { pane: card.pane, tab: "tbgone" }; });
+  assert.deepEqual(SC.screen(otherMachine(h).sys).filter((l) => /couldn't/.test(l)), []);
+  assert.equal(get("scout").card, null);
+  h.fail = () => null;
   A.forget(h.sys, "scout");
 });
 

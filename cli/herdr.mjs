@@ -156,6 +156,12 @@ export function runCardTerminal(sys, f, hireCmd) {
   return json(r)?.address ?? null;
 }
 
+/** Close a card's pane. One Herdr no longer has («no pane "p…"») is closed already: asking again would never end. */
+export function closePane(sys, pane) {
+  const r = appDo(sys, "pane.close", { pane });
+  return !r.ok && /\bno (such )?pane\b/i.test(r.err) ? { ...r, ok: true } : r;
+}
+
 /** Close a hire's card, whichever kind it is: the app's card pane or a core-only box's card terminal. */
 export function closeCard(sys, card) {
   if (card?.pane) appDo(sys, "pane.close", { pane: card.pane });
