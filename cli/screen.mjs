@@ -4,7 +4,8 @@
 // that machine does it there: on each pass it asks every box it shows `hire on <box> dress --json`, puts the real
 // card beside the text one (`herdr-app do` takes the box's ids), and the box records it and ends its text card. When
 // the hire wakes on the box, its Claude opens in the same tab and this machine closes the card once it is there.
-// A box with its own app dresses its own hires and is left alone; an older engine there answers no `dress`.
+// A box with its own app dresses its own hires and is left alone, unless that app is closed (#69: it restarted and its
+// person looks at it from here): then this machine is its screen too. An older engine there answers no `dress`.
 import os from "node:os";
 import path from "node:path";
 import * as store from "./store.mjs";
@@ -21,9 +22,11 @@ export const CLAIM_S = 60; // a card one screen is putting in is that screen's f
 // ── on the core-only box (what `hire on <box> dress …` runs there) ──
 
 /** `hire dress --json --by <screen>`: what its hires need from a screen. A sleeping hire with a text card is claimed
- * for that screen (`claimed`), so two screens never put two cards. A box with an app says so and nothing else. */
-export function boxView({ by, now = new Date() } = {}) {
-  if (!A.coreOnly()) return { coreOnly: false };
+ * for that screen (`claimed`), so two screens never put two cards. A box whose app is open says so and nothing else;
+ * with it closed, the cards that app drew are the screen's to close (`screen`). */
+export function boxView(sys, { by, now = new Date() } = {}) {
+  const closed = !A.coreOnly() && H.appClosed(sys);
+  if (!A.coreOnly() && !closed) return { coreOnly: false };
   const fresh = (c) => c?.by && c.by !== by && now - Date.parse(c.at ?? 0) < CLAIM_S * 1000;
   const wants = (f) => f.state === "asleep" && f.card?.terminal && !f.card.pane && !fresh(f.card.dressing);
   let claimed = [];
@@ -35,7 +38,7 @@ export function boxView({ by, now = new Date() } = {}) {
   }
   const hires = Object.values(store.load().hires).filter((f) => !f.external).map((f) => ({
     name: f.name, state: f.state, dir: f.dir ?? null, space: f.space ?? null, tab: f.tab ?? null, terminal: f.terminal ?? null,
-    card: f.card ?? null, sign: f.sign ?? null, spaceName: f.spaceName ?? null, claimed: claimed.includes(f.name),
+    card: closed && f.card?.pane ? { ...f.card, screen: true } : f.card ?? null, sign: f.sign ?? null, spaceName: f.spaceName ?? null, claimed: claimed.includes(f.name),
   }));
   return { coreOnly: true, hires };
 }
@@ -126,6 +129,7 @@ export function dressBox(sys, m, hires, app, state = {}) {
       const { sp, tb } = where;
       const card = f.card ?? {};
       const awake = f.state === "awake" || f.state === "waking";
+      const lives = awake && f.terminal ? spaces.flatMap((s) => s.tabs ?? []).find((t) => (t.terminals ?? []).some((x) => x.terminal === at(f.terminal))) : null;
       if (f.state === "asleep" && card.terminal && !card.pane && f.claimed) {
         // 1. its text card: the real one goes in beside it, then the box ends the text one
         const text = (tb.terminals ?? []).find((x) => x.terminal === at(card.terminal));
@@ -145,17 +149,18 @@ export function dressBox(sys, m, hires, app, state = {}) {
         out.push(`${m}/${f.name}: its card is drawn (it had a text card)`);
       } else if (f.state === "asleep" && card.screen) {
         renameTab(tb, f.sign); // its sign follows its alarms on the box
-      } else if (awake && card.screen && card.pane && !(tb.terminals ?? []).some((x) => x.terminal === at(f.terminal))) {
+      } else if (awake && card.screen && card.pane && !lives) {
         state.pending.push(f.name);
-      } else if (awake && f.terminal && (tb.terminals ?? []).some((x) => x.terminal === at(f.terminal))) {
-        // 2. woken: its Claude is in the tab, so its card goes (before, closing it would have emptied the tab)
+      } else if (lives && (lives === tb || (card.screen && card.pane))) {
+        // 2. woken: its Claude is in the tab, so its card goes (before, closing it would have emptied the tab); one left
+        // in another tab than its Claude's goes too, or its person looks for it there (#69)
         if (card.screen && card.pane) {
           const c = H.appDo(sys, "pane.close", { pane: at(card.pane) });
           if (!c.ok) { out.push(`${m}/${f.name}: couldn't close its card ${at(card.pane)} (${c.err || "no answer"})`); continue; }
           askJson(sys, m, ["dress", f.name, "--closed", card.pane]);
           out.push(`${m}/${f.name}: awake, its card is closed`);
         }
-        if (/💤/.test(tb.name ?? "") || SG.unnamed(tb.name)) renameTab(tb, SG.awakeName(f, tb.name));
+        if (lives === tb && (/💤/.test(tb.name ?? "") || SG.unnamed(tb.name))) renameTab(tb, SG.awakeName(f, tb.name));
       }
       // 3. its space wears its name when it is alone there and nobody named it (a shared space keeps its own)
       const want = f.spaceName || f.name;

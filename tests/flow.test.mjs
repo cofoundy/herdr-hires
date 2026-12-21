@@ -130,6 +130,7 @@ test("its tab was closed while asleep: it wakes in a new tab of its space", () =
   delete process.env.HIRE_NAME;
   idle(h, f.terminal, 1); A.tick(h.sys); A.tick(h.sys);
   delete h.panes[get("lost").card.pane]; // the person closed the tab
+  delete h.spaces[f.space].tabs[f.tab];
   A.wake(h.sys, "lost");
   const l = get("lost");
   assert.equal(l.state, "waking");
