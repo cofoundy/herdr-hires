@@ -124,11 +124,11 @@ export function dressBox(sys, m, hires, app, state = {}) {
   const out = [];
   for (const f of hires) {
     try {
-      const where = tabOf(at(f.card?.tab ?? f.tab));
+      const awake = f.state === "awake" || f.state === "waking";
+      const where = tabOf(at(f.card?.tab ?? f.tab)) ?? (awake ? tabOf(at(f.tab)) : null); // awake, its card's tab may be gone
       if (!where) continue; // its tab isn't on this screen
       const { sp, tb } = where;
       const card = f.card ?? {};
-      const awake = f.state === "awake" || f.state === "waking";
       const lives = awake && f.terminal ? spaces.flatMap((s) => s.tabs ?? []).find((t) => (t.terminals ?? []).some((x) => x.terminal === at(f.terminal))) : null;
       if (f.state === "asleep" && card.terminal && !card.pane && f.claimed) {
         // 1. its text card: the real one goes in beside it, then the box ends the text one
@@ -155,7 +155,7 @@ export function dressBox(sys, m, hires, app, state = {}) {
         // 2. woken: its Claude is in the tab, so its card goes (before, closing it would have emptied the tab); one left
         // in another tab than its Claude's goes too, or its person looks for it there (#69)
         if (card.screen && card.pane) {
-          const c = H.appDo(sys, "pane.close", { pane: at(card.pane) });
+          const c = H.closePane(sys, at(card.pane));
           if (!c.ok) { out.push(`${m}/${f.name}: couldn't close its card ${at(card.pane)} (${c.err || "no answer"})`); continue; }
           askJson(sys, m, ["dress", f.name, "--closed", card.pane]);
           out.push(`${m}/${f.name}: awake, its card is closed`);
