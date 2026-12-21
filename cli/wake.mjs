@@ -91,6 +91,13 @@ export function wakeHire(sys, name, now = new Date()) {
     if (place) {
       t = H.appDo(sys, "pane.split", { pane: place.pane, direction: "right", argv }).data?.terminal ?? null;
       if (t) { H.killTerminal(sys, left); tab = place.tab; space = place.space; }
+    } else if (H.appClosed(sys)) { // no app to say where it is: its labels do. Left alive, its person could resume the
+      // same session in it: two Claudes on one conversation
+      const at = H.hcGet(sys, left)?.labels ?? {};
+      if (at["herdr.space"] && at["herdr.tab"]) {
+        t = H.runInTab(sys, f, argv, { space: at["herdr.space"], tab: at["herdr.tab"] });
+        if (t) { H.killTerminal(sys, left); tab = at["herdr.tab"]; space = at["herdr.space"]; }
+      }
     }
   }
   if (!t && f.card?.pane && f.card.tab && !f.card.screen) { // the app didn't split it (closed here, or busy): herdr-core
