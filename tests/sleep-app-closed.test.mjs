@@ -62,6 +62,23 @@ test("app closed: the card goes to the tab its terminal is in now, not the one o
   A.forget(h.sys, "mover");
 });
 
+test("app closed: a hire whose Claude ended wakes in the tab of the shell it left, and that shell goes (no twin)", () => {
+  // 21-dic, pm-beyond-yoga: the shell stayed in its old tab, its Claude was resumed there too, and two ran one session
+  const { h, f } = idleHire("ended", null);
+  const t0 = A.wake(h.sys, "ended");
+  store.update((d) => { Object.assign(d.hires.ended, { state: "stopped", opening: null, card: null }); });
+  Object.assign(h.terminals[t0], { agent: "zsh", status: undefined, foreground: { argv: ["-zsh"] } });
+  h.labels[t0] = { "hire.session": f.session, "herdr.space": f.space, "herdr.tab": "tbshell" };
+  h.app = CLOSED;
+  const t = A.wake(h.sys, "ended");
+  assert.notEqual(t, t0);
+  assert.equal(h.labels[t]["herdr.tab"], "tbshell");
+  assert.equal(h.terminals[t0], undefined, "the shell left behind is closed");
+  assert.deepEqual([get("ended").tab, get("ended").space], ["tbshell", f.space]);
+  assert.equal(h.resumes(f.session).length, 1);
+  A.forget(h.sys, "ended");
+});
+
 test("app slow: it stays awake as before, and the log doesn't say it slept", () => {
   const { h, f, lines } = idleHire("slow", SLOW);
   assert.equal(get("slow").state, "awake");
