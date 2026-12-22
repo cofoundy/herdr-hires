@@ -66,7 +66,7 @@ test("its space shows what it is doing now: working, awake, needs you, blocked, 
   store.update((d) => { d.hires.pm.needsYou = null; });
   putToSleep(A, store, h, "pm", { why: "the client" });
   e = live()[f.space];
-  assert.deepEqual([e.label, e.motion, e.tone], ["asleep", "breathe", "quiet"]);
+  assert.deepEqual([e.label, e.motion, e.tone], ["asleep", undefined, "quiet"], "asleep holds still: no motion");
   assert.match(e.tooltip, /pm · asleep · the client/);
   assert.ok(e.icon.endsWith("pm-asleep.svg"));
 });
