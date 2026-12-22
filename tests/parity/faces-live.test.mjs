@@ -188,3 +188,28 @@ test("faces=false: the engine paints no space and takes its entries away; the li
   assert.deepEqual(Object.keys(live()), [h.spaces[f.space].name], "nothing of the engine's");
 });
 
+
+test("faces=false: a layer's file gives each hire of a shared space its own face", () => {
+  const h = herdr();
+  const a = A.create(h.sys, { name: "ana", dir: root });
+  A.create(h.sys, { name: "beto", dir: root });
+  store.update((d) => { d.hires.beto.space = a.space; });
+  store.saveConfig({ faces: false });
+  const app = process.env.HERDR_APP_HOME;
+  const pic = (n) => path.join(app, "cofoundy", "avatares", `${n}.svg`);
+  fs.mkdirSync(path.dirname(pic("x")), { recursive: true });
+  for (const n of ["ana", "beto"]) fs.writeFileSync(pic(n), "<svg/>");
+  fs.writeFileSync(liveFile, JSON.stringify({ [a.space]: { icon: pic("ana") } }));
+  A.tick(h.sys);
+  assert.ok(!A.shownFaces("beto").layer, "one face for the space is nobody's own");
+  const file = path.join(app, "data", "hires", "layer-faces.json");
+  fs.writeFileSync(file, JSON.stringify({ ana: pic("ana"), beto: pic("beto"), gone: pic("ana"), broken: 3 }));
+  A.tick(h.sys);
+  assert.equal(A.shownFaces("ana").awakeRel, path.relative(app, pic("ana")));
+  assert.equal(A.shownFaces("beto").awakeRel, path.relative(app, pic("beto")));
+  assert.deepEqual(Object.keys(store.load().layerFaces).sort(), ["ana", "beto"]);
+  fs.writeFileSync(file, "{broken");
+  A.tick(h.sys);
+  assert.ok(!A.shownFaces("beto").layer, "a broken file gives no face");
+  fs.rmSync(file);
+});

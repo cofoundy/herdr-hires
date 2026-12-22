@@ -87,6 +87,14 @@ export function soleSpace(layer, hires = {}) {
   return layer;
 }
 
+/** The faces a layer gives hire by hire, in data/hires/layer-faces.json ({hire: icon path}): its own face for each one
+ * of a space shared by several, where the sidebar has room for one. No file, or not JSON: none. */
+export function layerFile(hires = {}) {
+  let given = null;
+  try { given = JSON.parse(fs.readFileSync(path.join(store.appHome(), "data", "hires", "layer-faces.json"), "utf8")); } catch { /* no layer file */ }
+  return Object.fromEntries(Object.entries(given ?? {}).filter(([n, icon]) => hires[n] && typeof icon === "string" && fs.existsSync(icon)));
+}
+
 /** Paint every hire's space. `ls` = `hc ls` of this pass (undefined: not read; awake hires keep their last state).
  * `cubes(name)` draws the engine's faces. → true if spacebar is installed. */
 export function paint(db, { sys = H.realSys, ls, cubes, cfg = store.config(), log = () => {} } = {}) {
@@ -111,6 +119,7 @@ export function paint(db, { sys = H.realSys, ls, cubes, cfg = store.config(), lo
       if (e?.icon && !ours(e.icon)) layer[f.name] = e.icon;
     }
     soleSpace(layer, db.hires);
+    Object.assign(layer, layerFile(db.hires));
     if (mine.size || Object.keys(db.faces ?? {}).length || JSON.stringify(layer) !== JSON.stringify(db.layerFaces ?? {})) {
       store.update((d) => { d.liveKeys = []; d.faces = {}; d.layerFaces = layer; });
     }
