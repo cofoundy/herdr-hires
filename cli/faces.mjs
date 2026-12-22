@@ -16,7 +16,8 @@ import * as H from "./herdr.mjs";
 export const STATES = ["needs_you", "blocked", "working", "waking", "awake", "falling", "asleep", "stopped"];
 
 // how each state looks (avatares.py MOVIMIENTO, BADGE, CHIP, ETIQUETA): only "needs you" and "blocked" ask for
-// attention; "working" moves a little, "needs you" clearly, a sleeping one breathes. Labels ≤ 16 chars.
+// attention; "working" moves a little, "needs you" clearly, a sleeping one holds still: a row of breathing faces
+// reads as blinking. Labels ≤ 16 chars.
 const LOOK = {
   needs_you: { motion: "bounce", badge: "?", alert: true, tone: "attention" },
   blocked: { badge: "!", alert: true, tone: "warning" },
@@ -24,7 +25,7 @@ const LOOK = {
   waking: { tone: "info" },
   awake: {},
   falling: { tone: "quiet" },
-  asleep: { motion: "breathe", tone: "quiet" },
+  asleep: { tone: "quiet" },
   stopped: { tone: "quiet" },
 };
 export const WORDS = {
