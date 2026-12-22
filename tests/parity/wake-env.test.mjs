@@ -156,3 +156,24 @@ test("hire set: per-hire keys on its record, --global on the config (dotted = ne
   store.saveConfig({});
   A.forget(h.sys, "setme");
 });
+
+test("place_cmd with the app not answering: it wakes in the space on record, never in a new one", () => {
+  for (const [name, n, mute] of [["slow-a", 6, () => true], ["slow-b", 7, (i) => i > 1]]) { // mute all along, or after one answer
+    const h = herdrPlus();
+    h.spaces.spOwn = { id: "spOwn", name: "Acme", tabs: {} };
+    const script = path.join(root, `${name}.sh`);
+    fs.writeFileSync(script, "echo Acme\n");
+    store.saveConfig({ place_cmd: `sh ${script}` });
+    P.adoptSession(h.sys, { name, session: SID(n), dir: root, plain: true });
+    store.update((d) => Object.assign(d.hires[name], { space: "spOwn", tab: "tbGone", card: { pane: "pGone", tab: "tbGone" } }));
+    const exec = h.sys.exec;
+    let i = 0;
+    h.sys.exec = (cmd, args, o) => (cmd === "herdr-app" && args[0] === "ls" && mute(++i) ? { code: 1, stdout: "", stderr: "herdr-app: timed out after 15 s" } : exec(cmd, args, o));
+    A.wake(h.sys, name);
+    h.sys.exec = exec;
+    assert.equal(get(name).space, "spOwn", `${name}: its own space`);
+    assert.deepEqual(Object.keys(h.spaces), ["spOwn"], `${name}: no second home`);
+    store.saveConfig({});
+    A.forget(h.sys, name);
+  }
+});

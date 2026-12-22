@@ -103,7 +103,8 @@ export function wakeHire(sys, name, now = new Date()) {
   if (!t && f.card?.pane && f.card.tab && !f.card.screen) { // the app didn't split it (closed here, or busy): herdr-core
     // opens it in the card's tab all the same, where its person is looking, unless the app says that tab is gone. The
     // card stays on record: repair closes it, or the screen of the machine showing this one (screen.mjs)
-    const sp = H.appLs(sys) ? H.spaceOfTab(sys, f.card.tab, space) : space;
+    const app = H.appLs(sys); // read once: an app that answers now and not a moment later isn't «that tab is gone»
+    const sp = app ? H.spaceOfTab(sys, f.card.tab, space, app) : space;
     t = sp ? H.runInTab(sys, f, argv, { space: sp, tab: f.card.tab }) : null;
     if (t) { tab = f.card.tab; space = sp; }
   }
@@ -114,8 +115,11 @@ export function wakeHire(sys, name, now = new Date()) {
   }
   if (!t) { // its tab is gone: a new tab in the space it lives in
     const named = placeName(sys, f);
-    const found = named ? H.spaceNamed(sys, named) : null;
-    const home = named ? null : ID.homeSpace(sys, f, space); // its own space, even with the app not answering (#410, #416)
+    const app = H.appLs(sys);
+    const found = named && app ? H.spaceNamed(sys, named, app) : null;
+    // its own space, even with the app not answering (#410, #416): with no list to look `named` up in, a new space would
+    // be a second home, and the one on record from then on
+    const home = !app ? space ?? null : named ? null : ID.homeSpace(sys, f, space);
     const keep = Boolean(home);
     space = found?.id ?? home ?? H.newId("sp");
     tab = H.newId("tb");

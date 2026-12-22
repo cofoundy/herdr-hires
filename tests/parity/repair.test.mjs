@@ -97,6 +97,33 @@ test("a hire that woke in a space the app made goes back to its own; its leftove
   A.forget(h.sys, "scout");
 });
 
+// cofoundy-toolkit#567 · the passing space got on record as its own, so nothing said where home was
+test("the space the app made is the one on record: it goes back to where its card stayed, not while a question is open", () => {
+  const h = herdr();
+  const { home, cardTab, t } = wokeFarFromHome(h, "work");
+  Object.assign(h.spaces.spX, { folder: "/x/work" });
+  h.spaces[home].name = "Collections";
+  h.spaces[home].tabs[cardTab].name = "scout · 💤"; // the sign in Spanish
+  const ls = h.sys.exec; // the fake's `ls` has no folder
+  h.sys.exec = (cmd, args, o) => {
+    const r = ls(cmd, args, o);
+    if (cmd !== "herdr-app" || args[0] !== "ls") return r;
+    const d = JSON.parse(r.stdout);
+    for (const s of d.spaces) s.folder = h.spaces[s.id].folder;
+    return { ...r, stdout: JSON.stringify(d) };
+  };
+  store.update((d) => { d.hires.scout.space = "spX"; });
+  h.terminals[t].status = "blocked";
+  assert.deepEqual(repair(h.sys), [], "a question open: nothing moves, and its card stays as the way home");
+  assert.ok(h.spaces[home].tabs[cardTab]);
+  h.terminals[t].status = "idle";
+  repair(h.sys);
+  assert.equal(where(h, t).space, home);
+  assert.equal(get("scout").space, home);
+  assert.equal(h.spaces[home].tabs[cardTab], undefined);
+  A.forget(h.sys, "scout");
+});
+
 // toolkit#375 fila 12 · sesiones.py:reparar_lugares (_nombre_auto: el nombre que André le puso a un espacio es suyo)
 test("a space the person named, or one with other tabs, keeps the hire where it is", () => {
   const h = herdr();
@@ -155,6 +182,7 @@ test("by hand, the card of a sleeping hire whose tab is gone opens again in its 
 // toolkit#375 fila 12 · sesiones.py:reparar_lugares (el letrero tras « · » no cambia qué pestaña es la tarjeta)
 test("a card tab is «💤 <name>» with or without its sign; repair can be turned off", () => {
   assert.ok(isCardTab("💤 scout", "scout") && isCardTab("💤 scout · wakes 09:00", "scout"));
+  assert.ok(isCardTab("scout · 💤", "scout") && isCardTab("scout · 💤 · despierta 09:00", "scout") && !isCardTab("scouting · 💤", "scout"));
   assert.ok(!isCardTab("💤 scouting", "scout") && !isCardTab("scout", "scout"));
   const h = herdr();
   wokeFarFromHome(h);
