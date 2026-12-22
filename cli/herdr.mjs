@@ -66,9 +66,9 @@ export function placeOf(sys, terminal) {
 }
 
 /** The space a tab is in on this machine: `prefer` when that one has it, else the first that does; null if none. */
-export function spaceOfTab(sys, tab, prefer = null) {
+export function spaceOfTab(sys, tab, prefer = null, app = appLs(sys)) {
   if (!tab) return null;
-  const has = (appLs(sys)?.spaces ?? []).filter((s) => !s.machine && (s.tabs ?? []).some((t) => t.id === tab)).map((s) => s.id);
+  const has = (app?.spaces ?? []).filter((s) => !s.machine && (s.tabs ?? []).some((t) => t.id === tab)).map((s) => s.id);
   return has.includes(prefer) ? prefer : has[0] ?? null;
 }
 
@@ -114,10 +114,10 @@ export function tabName(sys, tab) {
 }
 
 /** The space of this machine with this name (case ignored), or null. */
-export function spaceNamed(sys, name) {
+export function spaceNamed(sys, name, app = appLs(sys)) {
   const want = String(name ?? "").trim().toLowerCase();
   if (!want) return null;
-  return (appLs(sys)?.spaces ?? []).find((s) => !s.machine && String(s.name ?? "").trim().toLowerCase() === want) ?? null;
+  return (app?.spaces ?? []).find((s) => !s.machine && String(s.name ?? "").trim().toLowerCase() === want) ?? null;
 }
 
 /** Is this tab the one on screen (its space and the tab both active)? */

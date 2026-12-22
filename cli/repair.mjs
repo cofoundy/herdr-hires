@@ -32,9 +32,10 @@ function passing(sp, f) {
   return !name || name === path.basename(sp.folder || "") || name === f.name || name === path.basename(f.dir || "");
 }
 
-/** A hire's card tab: «💤 <name>», with or without a sign after « · ». */
+/** A hire's card tab: «💤 <name>» or «<name> · 💤» (the sign in Spanish), with or without a sign after « · ». */
 export function isCardTab(tabName, name) {
-  return tabName === `💤 ${name}` || String(tabName ?? "").startsWith(`💤 ${name} · `);
+  const t = String(tabName ?? "");
+  return t === `💤 ${name}` || t.startsWith(`💤 ${name} · `) || t === `${name} · 💤` || t.startsWith(`${name} · 💤 · `);
 }
 
 export function repair(sys, { cards = false } = {}) {
@@ -70,9 +71,15 @@ export function repair(sys, { cards = false } = {}) {
       }
       if (f.state === "awake" && where && st !== "gone") {
         // 1. it woke far from home: its terminal goes back to its own space; the passing one, now empty, goes
-        const home = f.space && spaces.find((s) => s.id === f.space);
         const { sp, tb } = where;
+        let home = f.space && spaces.find((s) => s.id === f.space);
+        // the passing space can be the one on record (a wake with the app not answering): its home is where its card stayed
+        if (home === sp && passing(sp, f)) {
+          home = spaces.find((s) => s !== sp && !passing(s, f)
+            && (s.tabs ?? []).some((t) => !(t.terminals ?? []).length && isCardTab(t.name, f.name))) ?? home;
+        }
         if (home && sp.id !== home.id && (sp.tabs ?? []).length === 1 && (tb.terminals ?? []).length === 1 && passing(sp, f)) {
+          if (st === "blocked") continue; // its person is answering a question there: it moves on a later pass
           const tab = H.newId("tb");
           moveTerminal(sys, f.terminal, home.id, tab);
           H.waitForTab(sys, tab);
