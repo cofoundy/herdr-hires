@@ -108,7 +108,7 @@ test("a store read after the error doesn't erase it", async () => {
   assert.equal(c.failed, "hire: nope");
 });
 
-// every method the mods call on an InputState exists in Herdr's InputState (the roster's + Hire form had blur too)
+// every method the mods call on an InputState exists in Herdr's InputState
 test("the mods call only InputState methods Herdr has", () => {
   const has = new Set(methodsOf("InputState"));
   for (const mod of fs.readdirSync(MODS)) {

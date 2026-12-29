@@ -5,27 +5,21 @@
 
 # herdr-hires
 
-**Build your Claude Code team like a company, and run it from a list.** Each hire has a name, a job and its own memory. Between jobs it sleeps and spends nothing; when its people, its alarm or its event call, it wakes up and gets to work.
+**Build your Claude Code team like a company, and run it from Herdr.** Each hire has a name, a job and its own memory. Between jobs it sleeps and spends nothing; when its people, its alarm or its event call, it wakes up and gets to work.
 
 A hire is a Claude Code session working in its own [Herdr](https://herdr.dev) space. When it's done, it falls asleep: its process ends, so it holds no memory and spends no tokens. When someone writes to it, its alarm rings or a webhook arrives, it wakes up in its own tab, with its whole conversation, and picks up where it left off.
 
 <sub>Built by <a href="https://cofoundy.dev/?utm_source=github&utm_medium=readme&utm_campaign=herdr-hires">Cofoundy</a>, the agency that runs on its own agents and open-sources the tools.</sub>
 
-<!-- VIDEO -->
-
-![The Hires list in Herdr's sidebar: you write to scout from its room, it wakes, answers in its tab and falls back asleep](assets/demo.gif)
+![A hire asleep in its room: what it does, what it waits for, what wakes it and where it left off](demo/hero/assets/card-tight.png)
 
 ## What it looks like
 
-**The Hires list** sits in Herdr's sidebar, above the agents. One card per hire: its face, whether it's asleep, on the clock or needs you, and when its next alarm rings. When a hire woke while you were away, its card says so ("Woke 3:12 · CI pinged it") and shows where it left off. Click a card to open its tab.
-
-**+ Hire** at the top of the list: a name and what it does. It starts in the folder you're looking at, says hello and goes to sleep.
+**Its space.** Each hire lives in its own Herdr space. It shows in Spaces and Agents like any other, and in «Needs you» when it has a question for you.
 
 **Its room.** Asleep, a hire's tab becomes its room at night: the hire dozing on its rug, with who it is, what it's waiting for, what wakes it and where it left off. Write to it there and press Enter: it wakes with your message and answers right in that tab.
 
 **Hires talk to each other.** A hire can wake another by name and hand it work; the message arrives signed with the sender's name. Your PM hire can ask your codebase hire where something lives without you in the middle.
-
-`setup` adds the list to your own layouts once; `hire sidebar off` takes it away. Herdr's shipped layouts take no new blocks, so on `main` run `herdr-app do layout.clone --name main` first, then `hire sidebar`.
 
 ## Made for
 
@@ -46,7 +40,7 @@ claude plugin marketplace add cofoundy/herdr-hires
 claude plugin install herdr-hires@herdr-hires
 ```
 
-Then start Claude Code once inside Herdr: the plugin installs the Hires list and the room into Herdr, and puts the `hire` command in `~/.local/bin`. Make your first hire with **+ Hire** in the sidebar, or just ask Claude: *"make me a hire called scout that knows this repo"*.
+Then start Claude Code once inside Herdr: the plugin installs the room into Herdr, and puts the `hire` command in `~/.local/bin`. To make your first hire, ask Claude: *"make me a hire called scout that knows this repo"*.
 
 The first time a hire starts in a folder Claude Code hasn't seen, it asks whether you trust it: answer in the hire's tab.
 
@@ -58,7 +52,7 @@ git clone https://github.com/cofoundy/herdr-hires.git
 node herdr-hires/cli/hire.mjs setup
 ```
 
-`setup` copies the card and the sidebar list into `~/.config/herdr-app/mods/` (`hire-card`, `hire-roster`), checks them with `herdr-app check`, adds the Hires list to your own layouts, and writes `~/.local/bin/hire`. The skills that teach hires to sleep live in `skills/`; copy them to `~/.claude/skills/` to use them outside the plugin.
+`setup` copies the card into `~/.config/herdr-app/mods/hire-card/`, checks it with `herdr-app check`, and writes `~/.local/bin/hire`. The skills that teach hires to sleep live in `skills/`; copy them to `~/.claude/skills/` to use them outside the plugin.
 </details>
 
 ## Everything it does
@@ -74,10 +68,9 @@ hire adopt <name> [--about "..."]        turn the Claude Code session you're in 
 hire webhook on [--port 7717]            let anything POST /tell/<name>
 hire forget <name>                       remove it (its conversation stays in Claude Code)
 hire you [name]                          the name your messages carry (default: your login)
-hire sidebar [off]                       the Hires list in Herdr's sidebar
 ```
 
-Everything the list and the room do goes through these commands, so a script or another agent can do it too.
+Everything the room does goes through these commands, so a script or another agent can do it too.
 
 Hires learn all of this from their system prompt and the plugin's `sleep` skill, so you rarely type `hire sleep` yourself: a hire puts itself to sleep when it's waiting, and writes the note its future self reads on waking.
 
@@ -117,13 +110,13 @@ Herdr mods and Claude Code plugins are trusted code, so here is all of it:
 
 - **Runs** `hc` (ls, get, run, send, read, kill, rm, label, and `exec --on <machine>` for a card in a space of another machine: `hire` there, over the connection Herdr already has) and `herdr-app` (ls, check, and the `pane.split`, `pane.close`, `pane.rename`, `tab.new`, `tab.rename`, `space.new`, `space.rename`, `space.select` and `tab.select` commands), and `claude` in the hires' own terminals.
 - **A small daemon** (`hire daemon status`): one Node process that rings alarms, puts a hire to sleep when its turn ends and delivers messages that waited. A hire whose Claude ended keeps its place: its card says it stopped (Enter resumes it), in its own space, made again if Herdr removed it once empty. It starts on demand with any `hire` command, a sleeping hire's card, or a Claude Code session start, and exits five minutes after the last hire is gone. With the webhook on, it also listens on its port.
-- **Writes** its store in `~/.local/state/herdr-hires/` (the hires, waiting messages, last screens, a log), the card and the sidebar list in `~/.config/herdr-app/mods/hire-card/` and `hire-roster/`, a `hires` block in your own layouts (`hire sidebar off` removes it), faces and rooms in `~/.config/herdr-app/data/hires/`, `~/.local/bin/hire`, and, if herdr-spacebar is installed, its own entries in spacebar's `live.json`.
-- **Saves** a hire's last screen when it falls asleep (`hire screen <name>`, or *See its last screen* on its card), in that same store, and what woke it last, for the list's "while you were away" line.
+- **Writes** its store in `~/.local/state/herdr-hires/` (the hires, waiting messages, last screens, a log), the card in `~/.config/herdr-app/mods/hire-card/`, faces and rooms in `~/.config/herdr-app/data/hires/`, `~/.local/bin/hire`, and, if herdr-spacebar is installed, its own entries in spacebar's `live.json`.
+- **Saves** a hire's last screen when it falls asleep (`hire screen <name>`, or *See its last screen* on its card), in that same store.
 - **Sends** nothing anywhere: no network calls, no telemetry. The webhook only listens. What you type in a room goes to that hire only, through `hire tell`.
 
 ## Limits
 
-- Claude Code only. A hire lives on one machine; a card shown in a space of another machine reads and wakes it on its own machine (`hire on <machine> …`, which needs `hire` set up there). A machine with only herdr-core (no app) can't draw cards: the daemon of a machine whose app shows it draws them there, closes them when its hire wakes and names its tab and space (`hire dress`, asked every 15 s). The Hires list shows this machine's hires only.
+- Claude Code only. A hire lives on one machine; a card shown in a space of another machine reads and wakes it on its own machine (`hire on <machine> …`, which needs `hire` set up there). A machine with only herdr-core (no app) can't draw cards: the daemon of a machine whose app shows it draws them there, closes them when its hire wakes and names its tab and space (`hire dress`, asked every 15 s).
 - Claude Code deletes conversations after 30 days unless `cleanupPeriodDays` in `~/.claude/settings.json` says otherwise. A hire asleep longer than that can't come back: raise it (`"cleanupPeriodDays": 730`).
 - After a reboot, alarms ring once the daemon is back: open Claude Code, run any `hire` command, or look at a sleeping hire's tab.
 - A hire's card appears when its tab is shown; until then the tab is there, named `💤 <name>`.

@@ -133,6 +133,3 @@ export function waitStep(sys, ls, tell, now = new Date()) {
   }
   return out;
 }
-
-/** Does it wait on another tab? Then that tab's ask is the one, and this one doesn't put "needs you" up. */
-export const waitsOnOther = (f) => Boolean(f?.waits?.length);
