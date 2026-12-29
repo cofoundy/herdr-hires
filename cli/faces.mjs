@@ -1,6 +1,6 @@
 // Faces in herdr-spacebar's sidebar: each hire's space shows its face in the state it is in now — needs you, blocked,
 // working, awake, waking, falling asleep, asleep, stopped — with spacebar's badge, motion and label for that state.
-// The drawing comes from the layer's `face_cmd` when there is one (`sh -c`, with HIRE_NAME_OF and HIRE_STATE; it
+// The drawing comes from the layer's `face_cmd` when there is one (`sh -c`, with HIRE_NAME_OF, HIRE_SESSION_OF and HIRE_STATE; it
 // prints a path or an svg), else from the engine's cubes. A space another program already paints is left alone, and
 // live.json is written only when it changes.
 // Ported from cofoundy-toolkit herdr-app/sesiones/avatares.py (estado_de, vistas, entrada, publicar, _publicar_live,
@@ -62,20 +62,35 @@ export function ours(icon) {
   return typeof icon === "string" && path.dirname(icon) === facesDir();
 }
 
+/** What `face_cmd` gives for a hire in a state: { path }, or { states: { [state]: { svg, frames?, every? } } } (it may
+ * draw them all at once), or { error }. */
+export function askFace(sys, cmd, f, state) {
+  const r = sys.exec("env", [`HIRE_NAME_OF=${f.name}`, `HIRE_SESSION_OF=${f.session ?? ""}`, `HIRE_STATE=${state}`, "/bin/sh", "-c", cmd], { timeout: 20_000 });
+  const out = (r.stdout ?? "").trim();
+  const no = (why) => ({ error: `face_cmd gave no face for ${state} (${why}): the cube instead` });
+  if (r.code !== 0) return no(`exit ${r.code}`);
+  if (/^(<\?xml|<svg)/i.test(out)) return { states: { [state]: { svg: out } } };
+  if (out.startsWith("{")) {
+    let d;
+    try { d = JSON.parse(out); } catch { return no("broken JSON"); }
+    const states = Object.fromEntries(Object.entries(d.states ?? { [state]: d }).filter(([k, x]) => STATES.includes(k) && typeof x?.svg === "string"));
+    return states[state] ? { states } : no("no svg for it");
+  }
+  const p = out.split("\n").map((x) => x.trim()).find(Boolean);
+  return p && fs.existsSync(path.resolve(p)) ? { path: path.resolve(p) } : no("no svg or file");
+}
+
 /** The face for a hire in a state: face_cmd's (a path it prints, or its svg stored by content), else the cube. */
 export function faceFor(sys, f, state, cubes, cfg = store.config()) {
   const cube = state === "asleep" || state === "falling" || state === "stopped" ? cubes.asleep : cubes.awake;
   if (!cfg.face_cmd) return { icon: cube };
-  const r = sys.exec("env", [`HIRE_NAME_OF=${f.name}`, `HIRE_STATE=${state}`, "/bin/sh", "-c", cfg.face_cmd], { timeout: 10_000 });
-  const out = (r.stdout ?? "").trim();
-  if (r.code === 0 && /^(<\?xml|<svg)/i.test(out)) {
-    const file = path.join(facesDir(), `${f.name}-${state}-${crypto.createHash("sha1").update(out).digest("hex").slice(0, 8)}.svg`);
-    if (!fs.existsSync(file)) store.writeAtomic(file, out + "\n"); // a new drawing gets a new name: Herdr keeps pictures by path
-    return { icon: file };
-  }
-  const p = out.split("\n").map((s) => s.trim()).find(Boolean);
-  if (r.code === 0 && p && fs.existsSync(path.resolve(p))) return { icon: path.resolve(p) };
-  return { icon: cube, error: `face_cmd gave no face for ${state} (${r.code !== 0 ? `exit ${r.code}` : "no svg or file"}): the cube instead` };
+  const r = askFace(sys, cfg.face_cmd, f, state);
+  if (r.path) return { icon: r.path };
+  if (!r.states) return { icon: cube, error: r.error };
+  const { svg } = r.states[state];
+  const file = path.join(facesDir(), `${f.name}-${state}-${crypto.createHash("sha1").update(svg).digest("hex").slice(0, 8)}.svg`);
+  if (!fs.existsSync(file)) store.writeAtomic(file, svg + "\n"); // a new drawing gets a new name: Herdr keeps pictures by path
+  return { icon: file };
 }
 
 /** A layer paints one face per space. In a space shared by several hires (one tab each) that face is nobody's own:

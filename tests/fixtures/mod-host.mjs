@@ -25,6 +25,7 @@ export const host = {
   calls: [],
   panes: [], // what panes() gives: the card's own pane among them
   machines: [{ name: null, layout: "ready" }], // what machines() gives
+  focused: null, // what focused() gives
   runs: [], // run(name, args) calls
 };
 
@@ -56,6 +57,7 @@ export const props = () => ({});
 export const appHome = () => "/app";
 export const run = (name, args) => { host.runs.push({ name, args }); return null; };
 export const panes = () => host.panes;
+export const focused = () => host.focused;
 export const machines = () => host.machines;
 export const nextCommand = () => new Promise(() => {});
 export const watchFolder = () => new Promise(() => {});

@@ -147,17 +147,18 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
 /** Ivory eyes, unless the face they sit on is so light that ivory nearly vanishes there. */
 export const eyeColor = (color) => (contrast(EYE, color) < 1.8 ? EYE_DARK : EYE);
 
-/** The cube with its eyes: pills (awake), a thin line (asleep). 64×64 SVG; asleep is dimmed, as in the sidebar. */
-export function faceSvg(name, mood = "awake", color = colorOf(name)) {
+/** The cube with its eyes: pills (awake), a thin line (asleep). 64×64 SVG; asleep is dimmed, as in the sidebar.
+ * `pose` (motion.mjs): `look` moves the eyes sideways, `blink` closes them (0 to 1), `lift` raises the cube. */
+export function faceSvg(name, mood = "awake", color = colorOf(name), { look = 0, blink = 0, lift = 0 } = {}) {
   const top = mix(color, 0.30, "#FFFFFF"), left = mix(color, 0.38, MIDNIGHT);
   const J = ' stroke-linejoin="round" stroke-width="5"';
   const poly = (pts, c) => `<polygon points="${pts.map(([x, y]) => `${x},${y}`).join(" ")}" fill="${c}" stroke="${c}"${J}/>`;
   const cube = poly([[50, 10], [88, 32], [50, 54], [12, 32]], top) + poly([[12, 32], [50, 54], [50, 96], [12, 74]], left)
     + poly([[50, 54], [88, 32], [88, 74], [50, 96]], color);
   const col = eyeColor(color);
-  const [w, h, dy] = mood === "asleep" ? [13, 2.9, 4.2] : [11.3, 17.6, 0];
-  const eye = (cx) => `<rect x="${n(cx - w / 2)}" y="${n(67 + dy - h / 2)}" width="${w}" height="${h}" rx="${n(Math.min(w, h) / 2)}" fill="${col}"/>`;
+  const [w, h, dy] = mood === "asleep" ? [13, 2.9, 4.2] : [11.3, n(17.6 - 14.7 * blink), 0];
+  const eye = (cx) => `<rect x="${n(cx + look - w / 2)}" y="${n(67 + dy - h / 2)}" width="${w}" height="${h}" rx="${n(Math.min(w, h) / 2)}" fill="${col}"/>`;
   const dim = mood === "asleep" ? ' opacity="0.7"' : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-11 -14 122 122">`
-    + `<g${dim}>${cube}${eye(36.3)}${eye(63.7)}</g></svg>`;
+    + `<g${dim}${lift ? ` transform="translate(0 ${n(-lift)})"` : ""}>${cube}${eye(36.3)}${eye(63.7)}</g></svg>`;
 }

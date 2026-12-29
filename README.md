@@ -17,7 +17,7 @@ A hire is a Claude Code session working in its own [Herdr](https://herdr.dev) sp
 
 **Its space.** Each hire lives in its own Herdr space. It shows in Spaces and Agents like any other, and in «Needs you» when it has a question for you.
 
-**Its room.** Asleep, a hire's tab becomes its room at night: the hire dozing on its rug, with who it is, what it's waiting for, what wakes it and where it left off. Write to it there and press Enter: it wakes with your message and answers right in that tab.
+**Its room.** Asleep, a hire's tab becomes its room at night: the hire dozing on its rug, with who it is, what it's waiting for, what wakes it and where it left off. Its message box is ready as soon as you open the tab: type and press Enter (or just Enter) and it wakes and answers right in that tab.
 
 **Hires talk to each other.** A hire can wake another by name and hand it work; the message arrives signed with the sender's name. Your PM hire can ask your codebase hire where something lives without you in the middle.
 
@@ -104,13 +104,27 @@ A JSON body works too: `{"from": "github", "text": "..."}`. It listens on 127.0.
 
 Every hire gets a face of its own color, awake and asleep: a small cube, the same family as the faces of Cofoundy's own agents. With [herdr-spacebar](https://github.com/cofoundy/herdr-spacebar) installed, the face shows in the Spaces sidebar: breathing while it's awake, eyes closed with an "asleep" chip while it sleeps. Without it, the card in its tab still shows the face.
 
+To draw your own, set a command: `hire set --global face_cmd='my-faces'`. It runs with `HIRE_NAME_OF`, `HIRE_SESSION_OF` and `HIRE_STATE` and prints a path, an SVG, or JSON (`{"svg", "frames": ["<svg…>", …], "every": 100}`, or `{"states": {"working": {…}, …}}` for all at once).
+
+## Needs you
+
+```sh
+hire needs-you on
+```
+
+puts one list at the top of Herdr's Agents: every session that waits for you, hire or not, on any machine this Herdr reaches, one line each, with what it asks. A click takes you there. Hires show their face, moving with what they do, instead of Claude Code's icon.
+
+It works on personal copies of two Herdr mods (`mod.clone`) in your own layout, so it needs a personal layout (`layout.clone`). If a Herdr update moves the lines it changes, you get Herdr's own list back until this plugin catches up. `hire needs-you off` undoes it.
+
+A layer can add its own items to the list: `hire set --global needs_you_layer=<folder>`, with a `main.js` that exports `Layer` (its methods are at the top of `mods/needs-you/list.js`).
+
 ## What it runs and writes
 
 Herdr mods and Claude Code plugins are trusted code, so here is all of it:
 
 - **Runs** `hc` (ls, get, run, send, read, kill, rm, label, and `exec --on <machine>` for a card in a space of another machine: `hire` there, over the connection Herdr already has) and `herdr-app` (ls, check, and the `pane.split`, `pane.close`, `pane.rename`, `tab.new`, `tab.rename`, `space.new`, `space.rename`, `space.select` and `tab.select` commands), and `claude` in the hires' own terminals.
 - **A small daemon** (`hire daemon status`): one Node process that rings alarms, puts a hire to sleep when its turn ends and delivers messages that waited. A hire whose Claude ended keeps its place: its card says it stopped (Enter resumes it), in its own space, made again if Herdr removed it once empty. It starts on demand with any `hire` command, a sleeping hire's card, or a Claude Code session start, and exits five minutes after the last hire is gone. With the webhook on, it also listens on its port.
-- **Writes** its store in `~/.local/state/herdr-hires/` (the hires, waiting messages, last screens, a log), the card in `~/.config/herdr-app/mods/hire-card/`, faces and rooms in `~/.config/herdr-app/data/hires/`, `~/.local/bin/hire`, and, if herdr-spacebar is installed, its own entries in spacebar's `live.json`.
+- **Writes** its store in `~/.local/state/herdr-hires/` (the hires, waiting messages, last screens, a log), the card in `~/.config/herdr-app/mods/hire-card/`, faces and rooms in `~/.config/herdr-app/data/hires/`, with `hire needs-you on` the copies `mods/needs-you/` and `mods/needs-you-status/` and their names in your layout, `~/.local/bin/hire`, and, if herdr-spacebar is installed, its own entries in spacebar's `live.json`.
 - **Saves** a hire's last screen when it falls asleep (`hire screen <name>`, or *See its last screen* on its card), in that same store.
 - **Sends** nothing anywhere: no network calls, no telemetry. The webhook only listens. What you type in a room goes to that hire only, through `hire tell`.
 

@@ -37,6 +37,12 @@ export async function locate(name, { panes, names, card }) {
   return found[0] ?? { on: undefined, data: null, down };
 }
 
+/** Is the card of the hire in `tab` of `on` the pane that has the keyboard's attention? */
+export function inFocus(on, tab, { focused, panes }) {
+  if (!focused?.pane || focused.tab !== shown(on, tab)) return false;
+  return panes.some((p) => p.pane === focused.pane && p.mod === "hire-card");
+}
+
 /** The argv of `hire <args…>` run by the app here: on this machine, or `hire on <machine> …`. */
 export const hireArgs = (cli, on, args) => [cli.cli, ...(on ? ["on", on] : []), ...args];
 
