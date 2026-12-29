@@ -16,6 +16,7 @@ import * as W from "./wake.mjs";
 import * as D from "./deliver.mjs";
 import * as AL from "./alarms.mjs";
 import * as SG from "./sign.mjs";
+import * as AG from "./agents.mjs";
 import * as FX from "./faces.mjs";
 import * as ID from "./identity.mjs";
 import * as LS from "./listens.mjs";
@@ -476,6 +477,7 @@ export function tick(sys, now = new Date()) {
     }
   }
   try { paintLive(store.load(), { ls, sys }); } catch (e) { out.push(`faces: ${e.message}`); } // working, needs you… as they change
+  if (store.config().needs_you) try { AG.step(CLI, store.load(), { ls }); } catch (e) { out.push(`agents: ${e.message}`); }
   return out;
 }
 

@@ -1,19 +1,20 @@
 // The card of a sleeping hire (herdr-hires). It takes the hire's tab while it sleeps: no process,
-// just who it is, what it waits for, what wakes it and where it left off. Enter (or typing) wakes it right here;
-// h shows its last screen. The data comes from `hire card <name> --json`.
+// just who it is, what it waits for, what wakes it and where it left off. Its message box has the keyboard as soon as you
+// open the tab: Enter sends what you wrote and wakes it (empty: just wakes it), ↑ shows its last screen. The data comes from `hire card <name> --json`.
 // In a space of another machine (the app shows every machine it reaches) its hire lives in that machine's store: the
 // card finds which machine and runs `hire on <machine> …` there (#50).
 // An external hire (one that runs outside Herdr, `hire attach --external`) keeps this card as its whole tab: where it
 // runs, whether it runs, what it is doing and its last words, with Start (Enter), Stop (s) and its conversation (h).
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, exec, appHome, props, nextCommand, readTextFile, watchFolder, run, settings, panes, machines } from "herdr";
+import { theme, exec, appHome, props, nextCommand, readTextFile, watchFolder, run, settings, panes, machines, focused } from "herdr";
 import { keyAction } from "./keys.js";
-import { locate, hireArgs, splitArgv } from "./where.js";
+import { locate, hireArgs, splitArgv, inFocus } from "./where.js";
 
 const REFRESH_MS = 20000;
 const SETTLE_MS = 1500; // a change in the store: read once it settles (the daemon writes every tick; one read per change was 5 a second per card)
 const ASK_MS = 30000; // a `hire tell` or `hire wake` that hasn't answered by then failed (#38)
+const HERE_MS = 300; // how often it looks whether you left its pane or came back
 const WAKE_MS = 60000; // the tell went in and this card is still here: by then the hire should be waking (#38)
 
 export default class HireCard extends View {
@@ -27,8 +28,9 @@ export default class HireCard extends View {
     this.wakeMs = WAKE_MS;
     this.h = cx.focus_handle();
     // the message box: what you write wakes it with your message, and it answers you right here in its tab
-    this.input = InputState.new({ placeholder: `Write to ${this.name ?? "it"}…  Enter sends and wakes it` });
+    this.input = InputState.new({ placeholder: `Write to ${this.name ?? "it"}…` });
     this.input.on("submit", (_e, cx) => this.send(cx));
+    this.input.on("change", (_e, cx) => cx.notify()); // its button says what Enter does now: wake it, or send
     this.input.on("focus", () => { this.typing = true; });
     this.input.on("blur", () => { this.typing = false; });
     cx.spawn(async (cx) => {
@@ -37,19 +39,31 @@ export default class HireCard extends View {
       // this machine's store changed: news for a hire of this machine (one of another machine is read on the timer)
       if (this.cli?.home) for (;;) { await watchFolder(this.cli.home); await cx.sleep(SETTLE_MS); if (!this.on) await this.read(cx); }
     });
+    cx.timer.every(HERE_MS, () => this.arrive());
     cx.timer.every(REFRESH_MS, (cx) => cx.spawn(async (cx) => this.read(cx)));
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
-        if (c === "focus") { // focusing its pane puts you in its message box: typing writes to it
-          const x = this.data?.external;
-          if (x && !x.canTell) this.h.focus(); // an external hire with no way to get messages has no box
-          else this.input.focus();
-        }
+        if (c === "focus") this.takeKeyboard();
         else if (c === "wake") this.wake(cx);
         cx.notify();
       }
     });
+  }
+
+  /** Its pane has the keyboard: you are in its message box, so typing writes to it and Enter wakes it. */
+  takeKeyboard() {
+    const x = this.data?.external;
+    if (x && !x.canTell) this.h.focus(); // an external hire with no way to get messages has no box
+    else this.input.focus();
+  }
+
+  /** Herdr sends "focus" when `pane.go` moves onto a mod pane, not when you open its tab with a click: the card looks
+   * for itself. Only on arriving: whoever takes the keyboard while you stay here (search, Asks) keeps it. */
+  arrive() {
+    const here = Boolean(this.data?.tab) && inFocus(this.on, this.data.tab, { focused: focused(), panes: panes() });
+    if (here && !this.here) this.takeKeyboard();
+    this.here = here;
   }
 
   async findCli() {
@@ -181,8 +195,9 @@ export default class HireCard extends View {
   }
 
   key(e, cx) {
-    if (this.typing) return; // the box has the keyboard: its own keys, Enter included, are its
     const x = this.data?.external;
+    if (!x && e?.keystroke === "up" && !this.input.value()) { this.screen(); return; } // like a shell: up, what it did before
+    if (this.typing) return; // the box has the keyboard: its own keys, Enter included, are its
     const a = keyAction(e, { external: Boolean(x) });
     if (a === "wake") this.wake(cx);
     else if (a === "type") { this.input.focus(); this.input.replace(e.key_char); }
@@ -251,7 +266,7 @@ export default class HireCard extends View {
       // a message box: for an external hire only when it has a way to get messages (its tell command)
       .when(!x || x.canTell, (el) => el.child(h_flex().gap(8).items_center()
         .child(Input.new(this.input).flex_1().min_w(0).h(40).px(12).rounded(10).border_1().border_color(color + "88").bg(color + "10").text_size(13.5).text_color(t.foreground))
-        .child(button("hire-send", "Send", "⏎", true, (cx) => (this.input.value().trim() ? this.send(cx) : this.wake(cx))))));
+        .child(button("hire-send", x || this.input.value().trim() ? "Send" : d.state === "stopped" ? "Resume" : "Wake", "⏎", true, (cx) => this.send(cx)))));
     const rest = v_flex().w(infoW).flex_none().gap(14)
       .when(Boolean(x), (el) => el.child(section("RUNS OUTSIDE HERDR", v_flex().gap(6)
         .child(text(x.where, t.foreground, 13.5))
@@ -277,8 +292,7 @@ export default class HireCard extends View {
       .when(Boolean(this.failed), (el) => el.child(text(this.failed, t.blocked)))
       .when(Boolean(this.error), (el) => el.child(text(this.error, t.blocked)))
       .when(!x, (el) => el.child(h_flex().gap(10)
-        .child(button("hire-wake", "Just wake it", "", false, (cx) => this.wake(cx)))
-        .child(button("hire-screen", "See its last screen", "", false, () => this.screen())))
+        .child(button("hire-screen", "See its last screen", "↑", false, () => this.screen())))
         .child(text("Asleep: no process, zero tokens. Its whole conversation comes back when it wakes.", t.dim, 11.5)))
       .when(Boolean(x), (el) => el.child(h_flex().gap(10)
         .when(x.canStart && x.running !== true, (y) => y.child(button("hire-start", "Start", x.canTell ? "" : "⏎", !x.canTell, (cx) => this.wake(cx))))

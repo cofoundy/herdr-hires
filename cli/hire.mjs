@@ -17,6 +17,8 @@ import * as X from "./external.mjs";
 import * as LS from "./listens.mjs";
 import * as WT from "./waits.mjs";
 import * as ON from "./remote.mjs";
+import * as NY from "./needs-you.mjs";
+import * as AG from "./agents.mjs";
 import * as SC from "./screen.mjs";
 import * as JOB from "./job-hook.mjs";
 
@@ -64,6 +66,8 @@ const HELP = `hire — Claude Code agents in Herdr with a name and a memory, asl
   hire stop <name>                      stop an external hire (its --stop command)
   hire attend [hires|all]               who gets "needs you" and the usage-limit resume: hires, or every Claude
   hire attention [--json]               who needs you, what is stuck, which usage limits wait for their reset
+  hire needs-you on|off|status          one "Needs you" list in Herdr's sidebar: every session that waits for you, with
+                                        its face, one line each (in a personal copy of Herdr's list; off: back to it)
   hire notify <text…>                   a system notification (what the daemon uses for stuck messages)
   hire webhook on [--port N] [--host H] | off   let anything POST /tell/<name>
   hire you [name]                       the name your messages carry (default: your login)
@@ -160,7 +164,7 @@ async function daemonRun({ service = false } = {}) {
     const n = Object.keys(db.hires).length;
     empty = n || attention.wanted() ? 0 : empty + 1;
     if (S.idleExit({ empty, server, service })) break; // nobody to look after for 5 minutes
-    for (const l of S.pass({ tick: () => [...(n ? A.tick(sys) : []), ...attention.tick(sys)], repair: () => [...(n ? repair(sys) : []), ...SC.screen(sys, { state: screenState })], guard, service, state })) A.log(l);
+    for (const l of S.pass({ tick: () => [...(n || store.config().needs_you ? A.tick(sys) : []), ...attention.tick(sys)], repair: () => [...(n ? repair(sys) : []), ...SC.screen(sys, { state: screenState }), ...NY.keep(sys)], guard, service, state })) A.log(l);
     // the service runs the CLI from where it is installed: a new version on disk means leave and be started again
     if (service && Date.now() - (state.versionAt ?? started) > 60_000 && (state.versionAt = Date.now()) && A.version() !== version) { A.log(`daemon ${process.pid}: version ${A.version()} on disk, restarting`); bye(75); }
     const busy = Object.values(db.hires).some((f) => f.state === "falling") || Object.keys(db.hires).some((k) => store.waiting(k, { all: true }).length);
@@ -514,6 +518,9 @@ async function main(argv) {
       if (age != null) console.log(`heartbeat: ${age} s ago${S.alive() ? "" : " (stale)"}`);
       return 0;
     }
+    case "needs-you": { console.log(NY.cmd(sys, pos[0])); return 0; }
+    case "remotes": AG.readRemotes(sys); return 0; // both run by the daemon in a process apart (agents.mjs)
+    case "draw": AG.draw(sys, store.load()); return 0;
     case "dress": { // on a core-only box, asked by the app of a machine connected to it (screen.mjs)
       if (!pos[0]) { console.log(JSON.stringify(SC.boxView(sys, { by: typeof opt.by === "string" ? opt.by : null }))); return 0; }
       console.log(JSON.stringify(SC.boxDressed(sys, pos[0], { card: opt.card, tab: opt.tab, current: typeof opt.current === "string" ? opt.current : "", closed: opt.closed })));
