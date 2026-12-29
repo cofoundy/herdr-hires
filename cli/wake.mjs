@@ -171,11 +171,8 @@ export function openingStep(sys, name, now = new Date()) {
     if (!DL.deliverNow(sys, { ...f, terminal: op.terminal }, msgs, { wake: true, reported: look.reported, turn: look.turn, now })) {
       return stuckIf(sys, f, now, "its Claude is ready but the message didn't go in");
     }
-    // what woke it, for the sidebar's "while you were away": the first message says who or what
-    const first = msgs[0];
-    const lastWake = { at: now.toISOString(), kind: first?.kind ?? "hand", from: first?.from ?? null, text: first ? R.oneLine(first.text, 120) : "" };
     store.update((d) => Object.assign(d.hires[name], {
-      state: "awake", opening: null, wokeAt: now.toISOString(), lastWake, why: "", lastNote: f.note || f.lastNote || "", note: "", lastError: null,
+      state: "awake", opening: null, wokeAt: now.toISOString(), why: "", lastNote: f.note || f.lastNote || "", note: "", lastError: null,
     }));
     A.paintLive();
     return [`${name}: awake in ${op.terminal}, ${msgs.length} message(s) delivered`];

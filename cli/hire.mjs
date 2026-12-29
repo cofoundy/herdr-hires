@@ -67,7 +67,6 @@ const HELP = `hire — Claude Code agents in Herdr with a name and a memory, asl
   hire notify <text…>                   a system notification (what the daemon uses for stuck messages)
   hire webhook on [--port N] [--host H] | off   let anything POST /tell/<name>
   hire you [name]                       the name your messages carry (default: your login)
-  hire sidebar [off]                    the Hires list in Herdr's sidebar (setup adds it once)
   hire setup                            install the card into Herdr and the hire command
   hire daemon status|stop [--json]      the small process that rings alarms and puts hires to sleep
   hire daemon on [--dry-run] | off      run it as a user service (launchd, systemd, Task Scheduler): it starts
@@ -293,16 +292,6 @@ async function main(argv) {
       const view = Sleep.withCardLines(R.cardView(f, { face: A.shownFaces(f.name)[A.cardAwake(f) ? "awakeRel" : "asleepRel"], scene: opt.inline ? { ...room, svg } : room, waiting: store.waiting(f.name, { all: true }).length, webhook: webhookUrl() }), f.name);
       console.log(JSON.stringify(f.external ? { ...view, ...X.cardExtra(f) } : view));
       return 0;
-    }
-    case "roster": { // read by the sidebar mod
-      const db = store.load();
-      console.log(JSON.stringify({ hires: Object.values(db.hires).map((f) => ({ ...R.rosterView(f, { face: A.shownFaces(f.name, db), waiting: store.waiting(f.name, { all: true }).length }), group: f.group ?? null })) }));
-      return 0;
-    }
-    case "sidebar": {
-      const r = A.sidebar(pos[0] !== "off");
-      console.log(r.message);
-      return r.ok ? 0 : 1;
     }
     case "screen": {
       const file = `${store.paths().screens}/${pos[0]}.txt`;

@@ -156,7 +156,7 @@ test("a space the layer paints by its name keeps the layer's face; the engine's 
   assert.deepEqual(live()[name], theirs, "the layer's entry is untouched");
 });
 
-test("the list and the card show the face the layer paints for its space", () => {
+test("the card shows the face the layer paints for its space", () => {
   const h = herdr();
   const f = A.create(h.sys, { name: "secretario", dir: root });
   A.tick(h.sys);
@@ -167,11 +167,11 @@ test("the list and the card show the face the layer paints for its space", () =>
   fs.writeFileSync(liveFile, JSON.stringify({ ...live(), [h.spaces[f.space].name]: { icon } }));
   A.tick(h.sys);
   const got = A.shownFaces("secretario");
-  assert.equal(got.brightRel, path.join("cofoundy", "avatares", "secretario-dormida.svg"));
+  assert.equal(got.asleepRel, path.join("cofoundy", "avatares", "secretario-dormida.svg"));
   assert.equal(got.awakeRel, got.asleepRel);
 });
 
-test("faces=false: the engine paints no space and takes its entries away; the list keeps the layer's face", () => {
+test("faces=false: the engine paints no space and takes its entries away; the card keeps the layer's face", () => {
   const h = herdr();
   const f = A.create(h.sys, { name: "pets", dir: root });
   A.tick(h.sys);

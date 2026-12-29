@@ -55,18 +55,15 @@ test("terminal states from hc rows and from hc get", () => {
   assert.equal(R.terminalState({ state: "live", status: { app: "claude-code", state: "idle" } }), "idle");
 });
 
-test("due alarms split from the later ones; the next one is the earliest", () => {
+test("the next alarm is the earliest", () => {
   const f = { alarms: [{ at: "2026-12-04T09:00:00.000Z" }, { at: "2026-12-03T10:00:00.000Z" }] };
-  const { due, later } = R.splitDue(f, new Date("2026-12-03T12:00:00Z"));
-  assert.equal(due.length, 1); assert.equal(later.length, 1);
   assert.equal(R.nextAlarm(f).at, "2026-12-03T10:00:00.000Z");
 });
 
-test("the card lists alarms first, then 'someone writes to it', then the webhook", () => {
+test("the card shows its alarms, its webhook, since when it sleeps and how many messages wait", () => {
   const v = R.cardView({ name: "scout", state: "asleep", why: "CI", note: "n", sleptAt: "2026-12-03T21:00:00", alarms: [{ at: "2026-12-04T09:00:00", text: "check deploy" }] }, { webhook: "http://127.0.0.1:7717", waiting: 2 }, now);
-  assert.equal(v.wakes[0], "⏰ tomorrow 9:00 · check deploy");
-  assert.match(v.wakes[1], /someone writes to it/);
-  assert.equal(v.wakes[2], "a webhook: POST http://127.0.0.1:7717/tell/scout");
+  assert.deepEqual(v.alarms, [{ at: "tomorrow 9:00", text: "check deploy" }]);
+  assert.equal(v.webhook, "http://127.0.0.1:7717/tell/scout");
   assert.equal(v.since, "today 21:00");
   assert.equal(v.waiting, 2);
 });
@@ -81,15 +78,6 @@ test("faces are the isologo cube: pill eyes awake, a dimmed thin line asleep, no
   assert.equal(R.colorOf("scout"), R.colorOf("scout"));
 });
 
-test("spacebar entries use only fields spacebar knows", () => {
-  const known = new Set(["icon", "motion", "badge", "alert", "tooltip", "label", "tone", "until", "frames", "every", "shape"]);
-  for (const state of ["asleep", "falling", "awake", "stopped"]) {
-    const e = R.liveEntry({ name: "s", state, why: "w", about: "a" }, { awake: "/a.svg", asleep: "/b.svg" });
-    for (const k of Object.keys(e)) assert.ok(known.has(k), `${state}: ${k}`);
-    if (e.label) assert.ok(e.label.length <= 16);
-  }
-});
-
 test("eyes stay visible: dark on light faces, ivory on the rest; no alert colors", () => {
   assert.equal(R.eyeColor("#FACC15"), "#0B1A2E");
   assert.equal(R.eyeColor("#22D3EE"), "#0B1A2E");
@@ -98,28 +86,9 @@ test("eyes stay visible: dark on light faces, ivory on the rest; no alert colors
     assert.ok(!["#FB923C", "#FDA4AF", "#F96A53", "#F59E0B"].includes(R.colorOf(name)));
 });
 
-test("the sidebar lists a hire with its next alarm once, and how long it has slept", () => {
-  const now = new Date("2026-12-04T15:00:00");
-  const f = { name: "weekly", about: "Writes the Friday report", state: "asleep", sleptAt: "2026-12-04T13:00:00", tab: "tb1", space: "sp1",
-    alarms: [{ at: "2026-12-11T17:00:00.000", text: "short" }, { at: "2026-12-11T17:00:30.000", text: "the longer one wins" }] };
-  assert.equal(R.alarmsOf(f).length, 1);
-  assert.equal(R.alarmsOf(f)[0].text, "the longer one wins");
-  const v = R.rosterView(f, {}, now);
-  assert.equal(v.word, "Asleep");
-  assert.equal(v.ago, "2h");
-  assert.match(v.next, /^Dec 11 17:00 · the longer one wins$/);
-  assert.equal(v.color, R.colorOf("weekly"));
-});
-
-test("the Hires block goes right above the agents list once, and comes out again", () => {
-  const tree = { id: "root", type: "row", children: [{ id: "sidebar", type: "column", children: [
-    { id: "spaces", type: "block", content: { mod: "spacebar" } }, { id: "agents", type: "block", content: { mod: "agents" } }] }] };
-  assert.equal(R.addRoster(tree, "hire-roster"), true);
-  assert.deepEqual(tree.children[0].children.map((k) => k.id), ["spaces", "hires", "agents"]);
-  assert.equal(R.addRoster(tree, "hire-roster"), false);
-  assert.equal(R.removeRoster(tree), true);
-  assert.deepEqual(tree.children[0].children.map((k) => k.id), ["spaces", "agents"]);
-  assert.equal(R.addRoster({ id: "root", type: "column", children: [{ id: "main", type: "block" }] }, "hire-roster"), false);
+test("two alarms in the same minute show once, with the longer text", () => {
+  const alarms = R.alarmsOf({ alarms: [{ at: "2026-12-11T17:00:00.000", text: "short" }, { at: "2026-12-11T17:00:30.000", text: "the longer one wins" }] });
+  assert.deepEqual(alarms.map((a) => a.text), ["the longer one wins"]);
 });
 
 test("a hire's room holds what it does, and the Zzz sit over its head", async () => {
@@ -132,26 +101,6 @@ test("a hire's room holds what it does, and the Zzz sit over its head", async ()
   assert.ok(sc.ratio > 0.8 && sc.ratio < 1.4);
   assert.ok(sc.head.every((v) => v > 0.3 && v < 0.8));
   assert.notEqual(scene("medic", { about: "deploys" }).svg, scene("medic", { about: "writes docs" }).svg);
-});
-
-test("while you were away: what woke it and where it left off, for a day", () => {
-  const now = new Date("2026-12-05T08:00:00");
-  const f = { name: "medic", state: "asleep", sleptAt: "2026-12-05T03:20:00", note: "Rolled back the 03:02 deploy; checkout is green.",
-    lastWake: { at: "2026-12-05T03:12:00", kind: "webhook", from: "ci" } };
-  assert.deepEqual(R.awayOf(f, now), { when: "3:12", why: "ci pinged it", did: "Rolled back the 03:02 deploy; checkout is green." });
-  assert.equal(R.wokeBy({ kind: "alarm" }), "its alarm rang");
-  assert.equal(R.wokeBy({ kind: "message", from: "sam" }), "sam wrote");
-  assert.equal(R.awayOf({ ...f, state: "awake" }, now), null);
-  assert.equal(R.awayOf(f, new Date("2026-12-06T09:00:00")), null);
-  assert.equal(R.rosterView(f, {}, now).away.why, "ci pinged it");
-});
-
-test("the list knows who needs you, since when, and the next alarm (for its Priority order)", () => {
-  const v = R.rosterView({ name: "pm", state: "awake", needsYou: "approve the WhatsApp", wokeAt: "2026-12-08T10:00:00", alarms: [] });
-  assert.equal(v.needs, true);
-  assert.equal(v.since, "2026-12-08T10:00:00");
-  const s = R.rosterView({ name: "cfo", state: "asleep", sleptAt: "2026-12-08T09:00:00", alarms: [{ at: "2026-12-09T09:00:00", text: "x" }] });
-  assert.deepEqual([s.needs, s.since, s.nextAt], [false, "2026-12-08T09:00:00", "2026-12-09T09:00:00"]);
 });
 
 test("the room shows the face a layer paints for the hire, in its color, not the engine's cube", async () => {

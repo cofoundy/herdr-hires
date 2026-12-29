@@ -239,6 +239,3 @@ export function cardExtra(f, now = new Date()) {
     },
   };
 }
-
-/** The Claude config folder of a hire's conversation (an external one may keep its own). */
-export const configOf = (f) => f?.external?.config ?? null;

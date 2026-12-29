@@ -61,7 +61,7 @@ export function identityPrompt(f, cli = "hire") {
     f.about ? `What you do: ${oneLine(f.about, 600)}` : "",
     `People and other agents reach you by name (\`${cli} tell ${f.name} "..."\`); their messages arrive as a line starting with 📨, ⏰ (an alarm) or 🪝 (a webhook).`,
     `When you are done and only waiting for something, put yourself to sleep: \`${cli} sleep --why "<what you wait for>" --note "<where you left off>"\` (add \`--until <time>\` to be woken at a time). Asleep you hold no memory and spend no tokens; you wake up right here, with this whole conversation, when someone writes to you or your alarm rings.`,
-    `Answer a person right here, in your tab: they read it here. Use \`${cli} tell\` only to reach another hire. Reply in the language of the message that woke you. People write to you from your card in Herdr's Hires list, so never tell a person to run a command to reach you.`,
+    `Answer a person right here, in your tab: they read it here. Use \`${cli} tell\` only to reach another hire. Reply in the language of the message that woke you. People write to you from your tab, so never tell a person to run a command to reach you.`,
     `To set an alarm without sleeping: \`${cli} alarm ${f.name} --at <time> "<what to do>"\`. To talk to another hire: \`${cli} tell <name> "..."\`. To see them all: \`${cli} ls\`.`,
   ].filter(Boolean).join(" ");
 }
@@ -70,13 +70,6 @@ export function identityPrompt(f, cli = "hire") {
 export function nextAlarm(f) {
   const xs = (f.alarms ?? []).filter((a) => a.at).sort((a, b) => a.at.localeCompare(b.at));
   return xs[0] ?? null;
-}
-
-/** Alarms that are due, and the ones still waiting. */
-export function splitDue(f, now = new Date()) {
-  const due = [], later = [];
-  for (const a of f.alarms ?? []) (new Date(a.at) <= now ? due : later).push(a);
-  return { due, later };
 }
 
 /** What Herdr says about a terminal (an `hc ls` row or `hc get`) → idle | working | blocked | shell | gone */
@@ -110,67 +103,8 @@ export function alarmsOf(f) {
     .filter((a) => { const k = a.at.slice(0, 16); if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
-/** How long ago, in one short word: "now", "5m", "3h", "2d". */
-export function ago(iso, now = new Date()) {
-  const ms = now - new Date(iso);
-  if (!iso || isNaN(ms)) return "";
-  const m = Math.floor(ms / 60000);
-  if (m < 1) return "now";
-  if (m < 60) return `${m}m`;
-  if (m < 60 * 24) return `${Math.floor(m / 60)}h`;
-  return `${Math.floor(m / 1440)}d`;
-}
-
-/** One hire as the sidebar lists it. The mod lays the live agent status (working, needs you) over `state`. */
-/** What woke it last, in a few words: "its alarm rang", "sam wrote", "a webhook hit", "woken by hand". */
-export function wokeBy(w) {
-  if (!w) return "";
-  if (w.kind === "alarm") return "its alarm rang";
-  if (w.kind === "webhook") return w.from && w.from !== "webhook" ? `${w.from} pinged it` : "a webhook pinged it";
-  if (w.kind === "hand") return "woken by hand";
-  return w.from ? `${w.from} wrote` : "a message came";
-}
-
-/** While you were away: it woke since it last slept for more than a moment, within the last day. */
-export function awayOf(f, now = new Date()) {
-  const w = f.lastWake;
-  if (!w || f.state !== "asleep" || !f.sleptAt) return null;
-  if (now - new Date(w.at) > 24 * 3600e3) return null;
-  return { when: shortTime(w.at, now)?.replace(/^today /, "") ?? "", why: wokeBy(w), did: f.note || "" };
-}
-
-export function rosterView(f, extra = {}, now = new Date()) {
-  const next = alarmsOf(f)[0];
-  const asleep = f.state === "asleep";
-  const word = { asleep: "Asleep", falling: "Falling asleep", waking: "Waking up", stopped: "Stopped", awake: "Awake" }[f.state] ?? f.state;
-  return {
-    name: f.name,
-    about: f.about || "",
-    state: f.state,
-    word,
-    color: colorOf(f.name),
-    face: extra.face ?? null,
-    next: next ? `${shortTime(next.at, now)}${next.text ? ` · ${oneLine(next.text, 70)}` : ""}` : null,
-    why: asleep ? f.why || "" : "",
-    ago: ago(asleep ? f.sleptAt : f.wokeAt ?? f.created, now),
-    space: f.space ?? null,
-    tab: f.tab ?? null,
-    waiting: extra.waiting ?? 0,
-    away: awayOf(f, now),
-    dir: f.dir ?? null,
-    needs: Boolean(f.needsYou), // a question of its own is open for its person (the ❓): it goes first in the list
-    since: (asleep ? f.sleptAt : f.wokeAt ?? f.created) ?? null,
-    nextAt: next?.at ?? null,
-  };
-}
-
 /** What the card of a sleeping hire shows. */
 export function cardView(f, extra = {}, now = new Date()) {
-  const wakes = [`someone writes to it, here or from the Hires list`];
-  for (const a of alarmsOf(f)) {
-    wakes.unshift(`⏰ ${shortTime(a.at, now) ?? a.at}${a.text ? ` · ${oneLine(a.text, 80)}` : ""}`);
-  }
-  if (extra.webhook) wakes.push(`a webhook: POST ${extra.webhook}/tell/${f.name}`);
   return {
     name: f.name,
     about: f.about || "",
@@ -178,7 +112,6 @@ export function cardView(f, extra = {}, now = new Date()) {
     since: f.sleptAt ? shortTime(f.sleptAt, now) : null,
     why: (f.why || "").replace(/^waiting (for|on) /i, (m) => "").replace(/^./, (c) => c.toUpperCase()),
     note: f.note || "",
-    wakes,
     waiting: extra.waiting ?? 0,
     state: f.state,
     color: colorOf(f.name),
@@ -227,44 +160,4 @@ export function faceSvg(name, mood = "awake", color = colorOf(name)) {
   const dim = mood === "asleep" ? ' opacity="0.7"' : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-11 -14 122 122">`
     + `<g${dim}>${cube}${eye(36.3)}${eye(63.7)}</g></svg>`;
-}
-
-/** The spacebar live.json entry for a hire's space, or null to leave it as it is. */
-export function liveEntry(f, faces) {
-  if (f.state === "asleep") return { icon: faces.asleep, shape: "silhouette", label: "asleep", tone: "quiet", tooltip: oneLine(f.why || "asleep", 240) };
-  if (f.state === "falling") return { icon: faces.asleep, shape: "silhouette", label: "falling asleep", tone: "quiet" };
-  if (f.state === "awake") return { icon: faces.awake, shape: "silhouette", motion: "breathe", tooltip: oneLine(f.about || f.name, 240) };
-  return { icon: faces.awake, shape: "silhouette" };
-}
-
-// ── the sidebar's Hires list, as a layout block: right above the agents list, in the same column ──
-const isAgents = (n) => n?.type === "block" && (n.id === "agents" || n.content?.mod === "agents");
-const ROSTER_ID = "hires";
-
-/** Puts the Hires block in a layout tree, in place. False when it has no agents list or already has one. */
-export function addRoster(tree, mod) {
-  const has = (n) => n?.id === ROSTER_ID || (Array.isArray(n?.children) && n.children.some(has));
-  if (has(tree)) return false;
-  const walk = (n) => {
-    const kids = n?.children;
-    if (!Array.isArray(kids)) return false;
-    const i = kids.findIndex(isAgents);
-    if (i >= 0) { kids.splice(i, 0, { id: ROSTER_ID, type: "block", size: { weight: 1 }, min: 90, content: { mod } }); return true; }
-    return kids.some(walk);
-  };
-  return walk(tree);
-}
-
-/** Takes the Hires block out of a layout tree, in place. False when it had none. */
-export function removeRoster(tree) {
-  let done = false;
-  const walk = (n) => {
-    if (!Array.isArray(n?.children)) return;
-    const before = n.children.length;
-    n.children = n.children.filter((k) => k.id !== ROSTER_ID);
-    done ||= n.children.length !== before;
-    n.children.forEach(walk);
-  };
-  walk(tree);
-  return done;
 }

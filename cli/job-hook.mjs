@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as store from "./store.mjs";
 
-export const SUBCOMMANDS = new Set(("help version new tell alarm sleep wake ls card roster sidebar screen history who adopt set "
+export const SUBCOMMANDS = new Set(("help version new tell alarm sleep wake ls card screen history who adopt set "
   + "untell listen drop event hold wait release forget webhook attach stop you attend attention notify setup hook daemon repair").split(" "));
 
 /** The job in a prompt that invokes the hire skill with one, or null (no skill, no args, or a subcommand). */
@@ -20,7 +20,7 @@ export function jobOf(prompt) {
 
 // Words that start prose too ("help me…", "set up…", "stop the…") are a command only when the next word reads like
 // one: nothing, a flag, or a hire that exists. new/adopt/attach name a hire that doesn't exist yet.
-const ALWAYS = new Set("new adopt attach ls who roster sidebar screen setup hook daemon repair webhook attend attention version".split(" "));
+const ALWAYS = new Set("new adopt attach ls who screen setup hook daemon repair webhook attend attention version".split(" "));
 function isCommand([first, second]) {
   const w = first.replace(/^--?/, "");
   if (!SUBCOMMANDS.has(w)) return false;

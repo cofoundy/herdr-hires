@@ -177,5 +177,3 @@ export function scene(name, { night = true, unit = 26, about = "", face: layerFa
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${(vb[2] * 2).toFixed(0)}" height="${(vb[3] * 2).toFixed(0)}" viewBox="${vb.map((v) => v.toFixed(1)).join(" ")}">${s}</svg>`;
   return { svg, ratio: +(vb[2] / vb[3]).toFixed(4), head };
 }
-
-export const sceneSvg = (name, opts) => scene(name, opts).svg;
