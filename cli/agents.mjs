@@ -18,6 +18,7 @@ import { THERE } from "./remote.mjs";
 import { liveState, askFace, STATES } from "./faces.mjs";
 
 const DRAW_EVERY_MS = 10_000; // between two `hire draw`, while a drawing is missing
+const DRAW_MS = 90_000; // apart from the daemon there is time: on a loaded machine 20 s cut good drawings
 const RETRY_MS = 600_000; // a face_cmd that failed for a hire: its cube until then
 const REMOTE_EVERY_MS = 30_000;
 const REMOTE_OLD_MS = 600_000; // a machine that stopped answering: its sleeping hires keep their face this long
@@ -58,7 +59,7 @@ export function draw(sys, db, { cfg = store.config(), now = Date.now(), away = r
   for (const f of [...Object.values(db.hires), ...away]) {
     const state = states[idOf(f)];
     if (!state || fresh(readJson(drawnFile(), {})[f.name]?.[state], cmd, now)) continue;
-    const r = askFace(sys, cmd, f, state);
+    const r = askFace(sys, cmd, f, state, DRAW_MS);
     const got = r.path ? { [state]: { icon: r.path } } : r.states ? Object.fromEntries(Object.entries(r.states).map(([k, x]) => [k, kept(x)])) : { [state]: null };
     const drawn = readJson(drawnFile(), {});
     for (const [k, face] of Object.entries(got)) (drawn[f.name] ??= {})[k] = { cmd, at: Date.now(), face };
