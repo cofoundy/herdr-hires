@@ -9,7 +9,9 @@ freshHome();
 const AG = await import("../cli/agents.mjs");
 const M = await import("../cli/motion.mjs");
 const store = await import("../cli/store.mjs");
-const read = () => JSON.parse(fs.readFileSync(AG.agentsFile(), "utf8")).faces;
+const abs = (p) => path.resolve(process.env.HERDR_APP_HOME, p);
+const read = () => Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(AG.agentsFile(), "utf8")).faces)
+  .map(([k, f]) => [k, { ...f, icon: abs(f.icon), ...(f.frames ? { frames: f.frames.map(abs) } : {}) }]));
 const live = (status) => ({ state: "live", agent: "claude-code", status });
 const db = { hires: {
   pm: { name: "pm", state: "awake", terminal: "t1", session: "s-pm" },
@@ -25,6 +27,12 @@ test("awake by its terminal and moving, asleep by its session and still, an exte
   assert.equal(f["session:s-cfo"].frames, undefined);
   assert.ok([f.t1.icon, ...f.t1.frames].every((x) => fs.existsSync(x)));
   assert.equal(AG.paint(db, { ls: { t1: live("working") }, cfg: {}, away: [] }).wrote, false, "nothing changed: nothing written");
+});
+
+test("a turn that ended asking shows as needs you, though Herdr says blocked; a dialog, as blocked", () => {
+  const asks = (needsYou) => { AG.paint({ hires: { pm: { ...db.hires.pm, needsYou } } }, { ls: { t1: live("blocked") }, cfg: {}, away: [] }); return JSON.parse(fs.readFileSync(AG.agentsFile(), "utf8")).states.pm; };
+  assert.equal(asks({ question: "which?" }), "needs_you");
+  assert.equal(asks(undefined), "blocked");
 });
 
 test("a hire of another machine goes by that machine's address, in the state its terminal has here", () => {

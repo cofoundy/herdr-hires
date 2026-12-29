@@ -3,8 +3,8 @@
 //   { lang, states: { "<machine>/<name>": state }, faces: { "<terminal>" | "<machine>/<terminal>": { icon, frames?, every? }, "session:<id>": { icon } } }
 // spacebar's live.json (faces.mjs) goes by space, and a space shared by several hires shows one face; this one goes by hire.
 //
-// The drawing is the engine's cube, moving as motion.mjs says, or `face_cmd`'s: it runs with HIRE_NAME_OF and
-// HIRE_STATE and may print, besides a path or an svg, JSON { svg, frames: [svg…], every }, or every state at once:
+// The drawing is the engine's cube, moving as motion.mjs says, or `face_cmd`'s: it runs with HIRE_NAME_OF,
+// HIRE_SESSION_OF and HIRE_STATE and may print, besides a path or an svg, JSON { svg, frames: [svg…], every }, or every state at once:
 // { states: { working: { svg, frames, every }, … } }. It runs in a process apart (`hire draw`), so a slow one never
 // holds up the daemon, and what it drew is kept per hire and state until the command changes.
 import fs from "node:fs";
@@ -37,6 +37,8 @@ function keep(svg) {
 
 const kept = ({ svg, frames = [], every }) => ({ icon: keep(svg), ...(frames.length && every ? { frames: frames.map(keep), every } : {}) });
 
+// inside the app's folder a path goes relative: the app may see it elsewhere (Windows, with the engine in WSL)
+const inApp = (p) => (p.startsWith(`${store.appHome()}/`) ? p.slice(store.appHome().length + 1) : p);
 const mood = (state) => (["asleep", "falling", "stopped"].includes(state) ? "asleep" : "awake");
 const cubes = new Map(); // the same drawing every pass
 function cube(name, state) {
@@ -56,7 +58,7 @@ export function draw(sys, db, { cfg = store.config(), now = Date.now(), away = r
   for (const f of [...Object.values(db.hires), ...away]) {
     const state = states[idOf(f)];
     if (!state || fresh(readJson(drawnFile(), {})[f.name]?.[state], cmd, now)) continue;
-    const r = askFace(sys, cmd, f.name, state);
+    const r = askFace(sys, cmd, f, state);
     const got = r.path ? { [state]: { icon: r.path } } : r.states ? Object.fromEntries(Object.entries(r.states).map(([k, x]) => [k, kept(x)])) : { [state]: null };
     const drawn = readJson(drawnFile(), {});
     for (const [k, face] of Object.entries(got)) (drawn[f.name] ??= {})[k] = { cmd, at: Date.now(), face };
@@ -70,7 +72,7 @@ export function draw(sys, db, { cfg = store.config(), now = Date.now(), away = r
 function prune(faces, drawn, now) {
   const used = new Set();
   const use = (f) => { if (f) { used.add(f.icon); for (const x of f.frames ?? []) used.add(x); } };
-  Object.values(faces).forEach(use);
+  Object.values(faces).forEach((f) => use({ icon: path.join(store.appHome(), f.icon), frames: f.frames?.map((x) => path.join(store.appHome(), x)) }));
   for (const states of Object.values(drawn)) for (const d of Object.values(states)) use(d.face);
   let files = [];
   try { files = fs.readdirSync(dir("frames")); } catch { /* none yet */ }
@@ -108,13 +110,14 @@ export function readRemotes(sys, now = Date.now()) {
   return true;
 }
 
-const ran = {};
-/** Run `hire <what>` in a process of its own, at most once every `everyMs`. */
+const ran = {}, running = new Set();
+/** Run `hire <what>` in a process of its own: one at a time, at most once every `everyMs`. */
 export function apart(cli, what, everyMs, now = Date.now()) {
-  if (now - (ran[what] ?? 0) < everyMs) return false;
+  if (running.has(what) || now - (ran[what] ?? 0) < everyMs) return false;
   ran[what] = now;
   const c = spawn(process.execPath, [cli, what], { detached: true, stdio: "ignore" });
-  c.on("error", () => {});
+  running.add(what);
+  for (const e of ["exit", "error"]) c.on(e, () => running.delete(what));
   c.unref();
   return true;
 }
@@ -136,13 +139,15 @@ export function paint(db, { ls, cfg = store.config(), now = Date.now(), away = r
   for (const f of [...Object.values(db.hires), ...away]) {
     if (f.external) continue; // no terminal of its own in Herdr
     const terminal = f.terminal && (f.machine ? `${f.machine}/${f.terminal}` : f.terminal);
-    const state = states[idOf(f)] = liveState(f, ls ? (terminal ? ls[terminal] ?? null : null) : undefined, last[idOf(f)]);
+    let state = liveState(f, ls ? (terminal ? ls[terminal] ?? null : null) : undefined, last[idOf(f)]);
+    if (state === "blocked" && f.needsYou) state = "needs_you"; // Herdr's `blocked` is how a finished turn that asks is marked (attention.mjs)
+    states[idOf(f)] = state;
     const up = terminal && state !== "asleep" && state !== "stopped";
     const key = up ? terminal : f.session ? `session:${f.session}` : null;
     if (!key || (key in faces && rank[key] <= STATES.indexOf(state))) continue;
     rank[key] = STATES.indexOf(state);
     const { icon, frames, every } = faceOf(f.name, state);
-    faces[key] = up && frames ? { icon, frames, every } : { icon };
+    faces[key] = up && frames ? { icon: inApp(icon), frames: frames.map(inApp), every } : { icon: inApp(icon) };
   }
   last = states;
   const text = JSON.stringify({ lang: cfg.sign?.lang === "es" ? "es" : "en", states, faces }, null, 1) + "\n";

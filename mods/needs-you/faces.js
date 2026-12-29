@@ -94,11 +94,11 @@ export class Faces {
     try { d = JSON.parse(text ?? "{}"); } catch { return; } // half written: the last good one stays
     this.text = text;
     this.lang = d.lang ?? "en";
-    const faces = d.faces ?? {}, inApp = (p) => (p.startsWith(`${appHome()}/`) ? p.slice(appHome().length + 1) : p);
+    const faces = d.faces ?? {};
     let changed = false;
     for (const [key, e] of Object.entries(faces)) {
       if (!e?.icon) continue;
-      const frames = (!this.reduced && e.frames?.length ? e.frames : [e.icon]).map(inApp);
+      const frames = (!this.reduced && e.frames?.length ? e.frames : [e.icon]);
       const every = Math.max(40, e.every || 1000);
       const sign = JSON.stringify([frames, every]);
       const had = this.views.get(key);

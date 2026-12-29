@@ -104,7 +104,7 @@ A JSON body works too: `{"from": "github", "text": "..."}`. It listens on 127.0.
 
 Every hire gets a face of its own color, awake and asleep: a small cube, the same family as the faces of Cofoundy's own agents. With [herdr-spacebar](https://github.com/cofoundy/herdr-spacebar) installed, the face shows in the Spaces sidebar: breathing while it's awake, eyes closed with an "asleep" chip while it sleeps. Without it, the card in its tab still shows the face.
 
-To draw your own, set a command: `hire set --global face_cmd='my-faces'`. It runs with `HIRE_NAME_OF` and `HIRE_STATE` and prints a path, an SVG, or JSON (`{"svg", "frames": ["<svg…>", …], "every": 100}`, or `{"states": {"working": {…}, …}}` for all at once).
+To draw your own, set a command: `hire set --global face_cmd='my-faces'`. It runs with `HIRE_NAME_OF`, `HIRE_SESSION_OF` and `HIRE_STATE` and prints a path, an SVG, or JSON (`{"svg", "frames": ["<svg…>", …], "every": 100}`, or `{"states": {"working": {…}, …}}` for all at once).
 
 ## Needs you
 

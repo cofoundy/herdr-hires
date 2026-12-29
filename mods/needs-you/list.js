@@ -2,7 +2,7 @@
 // a personal copy of Herdr's agents list (cli/needs-you.mjs).
 //
 // A layer can add its own items, or say more about a session, with a class (`needs_you_layer`, layer.js):
-//   new Layer(cx, { stops() })
+//   new Layer(cx)
 //   items()       [{ key, address?, session?, text, tip, right?, urgent?, due? (ms), open(cx) }]   before the sessions
 //   describe(s)   a stopped session → fields to change ({ text, tip, right, urgent, due }), or nothing
 //   skip(t)       true: this terminal isn't news here (it is an item already)
@@ -23,7 +23,7 @@ const icon = (p, color) => (p?.icon ? (p.tint ? svg(p.icon).size(16).flex_none()
 export class NeedsYou {
   constructor(cx, faces) {
     this.faces = faces;
-    this.layer = Layer ? new Layer(cx, { stops: () => this.stops() }) : null;
+    this.layer = Layer ? new Layer(cx) : null;
     cx.timer.every(COUNT_MS, () => this.count());
   }
 
