@@ -140,6 +140,9 @@ export function on(sys) {
   }
 }
 
+/** Only an open Herdr makes copies. Closed, nothing is touched: the daemon puts the list in when it opens. */
+const closed = (sys) => sys.exec("herdr-app", ["status"], { timeout: 15_000 }).code !== 0;
+
 function make(sys) {
   const file = layoutFile();
   const texts = {};
@@ -183,6 +186,7 @@ export function keep(sys, { now = Date.now(), everyMs = 60_000 } = {}) {
     const s = status();
     if (s.state === "current") return [];
     if (s.from && s.from !== SRC && fs.existsSync(s.from) && now - s.at < TRIAL_MS) return [];
+    if (closed(sys)) return [];
     const tried = seal();
     if (s.state === "off" && read(app("data", "hires", "needs-you.tried")) === tried) return []; // it didn't fit this version: wait for another
     store.writeAtomic(app("data", "hires", "needs-you.tried"), tried);
@@ -192,7 +196,13 @@ export function keep(sys, { now = Date.now(), everyMs = 60_000 } = {}) {
 }
 
 export function cmd(sys, what) {
-  if (what === "on") { on(sys); store.withLock(() => store.saveConfig({ ...store.config(), needs_you: true })); return "One «Needs you» list in the sidebar, with every session that waits for you. Back to Herdr's: hire needs-you off"; }
+  if (what === "on") {
+    const later = closed(sys);
+    if (!later) on(sys);
+    store.withLock(() => store.saveConfig({ ...store.config(), needs_you: true }));
+    if (later) return "Herdr is closed: the «Needs you» list goes in when you open it.";
+    return "One «Needs you» list in the sidebar, with every session that waits for you. Back to Herdr's: hire needs-you off";
+  }
   if (what === "off") { off(); store.withLock(() => { const { needs_you: _n, ...c } = store.config(); store.saveConfig(c); }); return "Herdr's own list is back."; }
   if (what === undefined || what === "status") return status().state;
   throw new Oops("hire needs-you on|off|status");

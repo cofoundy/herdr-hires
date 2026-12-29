@@ -21,6 +21,7 @@ function herdr({ agents = NY.PATCHES.agents.map(([a]) => a).join("\n"), check = 
   fs.writeFileSync(app("shared.json"), '{"layout":"mine"}');
   fs.writeFileSync(app("layouts", "mine.json"), JSON.stringify({ children: [{ content: { mod: "agents" } }, { content: { mod: "files" } }], floating: [{ content: { mod: "workspace-status" } }] }));
   return { sleep() {}, exec(cmd, args) {
+    if (args[0] === "status") return { code: 0, stdout: "{}", stderr: "" };
     if (args[0] === "check") return { code: check, stdout: "", stderr: "boom" };
     const { name, as } = JSON.parse(args[2]);
     fs.cpSync(app("mods", name), app("mods", as), { recursive: true });
@@ -124,4 +125,18 @@ test("what is due today goes first by its hour; the rest keeps its order", () =>
   const now = new Date(2026, 11, 29, 9).getTime(), h = 3600e3;
   const got = order([{ k: "a" }, { k: "b", due: now + 3 * h }, { k: "c", due: now + 48 * h }, { k: "d", due: now + h }], now);
   assert.deepEqual(got.map((x) => x.k), ["d", "b", "a", "c"]);
+});
+
+test("Herdr closed: nothing is touched, and the daemon puts the list in when it opens", () => {
+  const open = herdr();
+  NY.cmd(open, "on");
+  fs.appendFileSync(app("mods", "agents", "main.js"), "\n// new version");
+  const shut = { sleep() {}, exec: () => ({ code: 1, stdout: "", stderr: "no Herdr window" }) };
+  assert.match(NY.cmd(shut, "on"), /when you open it/);
+  assert.ok(fs.existsSync(app("mods", "needs-you", "main.js")), "what was there stays");
+  assert.equal(store.config().needs_you, true);
+  const now = Date.now() + 2e7; // after the passes of the tests above
+  assert.deepEqual(NY.keep(shut, { now }), []);
+  assert.match(NY.keep(open, { now: now + 61_000 })[0] ?? "", /made again/);
+  NY.cmd(open, "off");
 });
