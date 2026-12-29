@@ -64,8 +64,8 @@ export function ours(icon) {
 
 /** What `face_cmd` gives for a hire in a state: { path }, or { states: { [state]: { svg, frames?, every? } } } (it may
  * draw them all at once), or { error }. */
-export function askFace(sys, cmd, f, state) {
-  const r = sys.exec("env", [`HIRE_NAME_OF=${f.name}`, `HIRE_SESSION_OF=${f.session ?? ""}`, `HIRE_STATE=${state}`, "/bin/sh", "-c", cmd], { timeout: 20_000 });
+export function askFace(sys, cmd, f, state, timeout = 20_000) {
+  const r = sys.exec("env", [`HIRE_NAME_OF=${f.name}`, `HIRE_SESSION_OF=${f.session ?? ""}`, `HIRE_STATE=${state}`, "/bin/sh", "-c", cmd], { timeout });
   const out = (r.stdout ?? "").trim();
   const no = (why) => ({ error: `face_cmd gave no face for ${state} (${why}): the cube instead` });
   if (r.code !== 0) return no(`exit ${r.code}`);
